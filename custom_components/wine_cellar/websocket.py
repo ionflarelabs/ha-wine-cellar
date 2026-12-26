@@ -111,6 +111,14 @@ def _build_ai_updates(wine: dict[str, Any], result: dict[str, Any], currency: st
     if result.get("drink_window"):
         updates["drink_window"] = result["drink_window"]
 
+    for key in ("food_pairings", "suggested_dishes"):
+        if result.get(key) and not wine.get(key):
+            updates[key] = result[key]
+    if (result.get("optimal_from") and result.get("optimal_until")
+            and "optimal_from" not in wine and "optimal_until" not in wine):
+        updates["optimal_from"] = result["optimal_from"]
+        updates["optimal_until"] = result["optimal_until"]
+
     est_price = result.get("estimated_price")
     if est_price and isinstance(est_price, (int, float)) and est_price > 0:
         # A price already captured in a different currency is stale, not

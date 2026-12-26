@@ -34,7 +34,7 @@ test("status and year filters are independent, even without a drink-by year", ()
   const past = { disposition: "P" };
   const unknown = { drink_by: "2024" };
   assert.deepEqual(groupRackWines([drink, hold, past, unknown], 2026), {
-    drink: [drink], hold: [hold], overdue: [past], current: [hold],
+    drink: [drink], hold: [hold], overdue: [past], current: [hold], peak: [],
   });
 });
 

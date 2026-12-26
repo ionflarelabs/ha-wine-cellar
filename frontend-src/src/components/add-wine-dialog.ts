@@ -1,3 +1,4 @@
+import { renderSuggestions } from "./wine-suggestions";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
@@ -814,6 +815,10 @@ export class AddWineDialog extends LitElement {
           retail_price: r.estimated_price || null,
           ai_ratings: r.ai_ratings || null,
           notes: r.notes || "",
+          food_pairings: r.food_pairings || "",
+          suggested_dishes: r.suggested_dishes,
+          optimal_from: r.optimal_from,
+          optimal_until: r.optimal_until,
           barcode: r.barcode || this._wineData.barcode || "",
           image_url: thumbUrl,
           back_image_url: backThumbUrl,
@@ -1327,6 +1332,10 @@ export class AddWineDialog extends LitElement {
           </div>
         </div>
 
+        ${this._wineData.food_pairings ? html`
+          <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
+        ` : nothing}
+        ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
           <textarea

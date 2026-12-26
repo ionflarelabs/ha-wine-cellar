@@ -184,6 +184,8 @@ class WineCellarStorage:
             "notes": wine_data.get("notes", ""),
             "description": wine_data.get("description", ""),
             "food_pairings": wine_data.get("food_pairings", ""),
+            **{key: wine_data[key] for key in ("suggested_dishes", "optimal_from", "optimal_until")
+               if wine_data.get(key)},
             "alcohol": wine_data.get("alcohol", ""),
             "ratings_count": wine_data.get("ratings_count"),
             "cabinet_id": wine_data.get("cabinet_id", ""),

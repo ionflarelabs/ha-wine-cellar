@@ -1676,6 +1676,15 @@ var search$4 = {
     hold: "Hold (H)",
     current: "Drink this year",
     overdue: "Overdue (P)",
+    meat: "Meat",
+    fish: "Fish",
+    cheese: "Cheese",
+    food: "Food pairings",
+    more_food: "More foods",
+    clear_food: "Clear food filter",
+    peak: "Peak this year",
+    peak_range: "Estimated peak",
+    dishes: "Suggested dishes",
     placeholder: "Search wines...",
     clear: "Clear search",
 };
@@ -2624,6 +2633,15 @@ var search$3 = {
     hold: "Bewaren (H)",
     current: "Dit jaar drinken",
     overdue: "Over tijd (P)",
+    meat: "Vlees",
+    fish: "Vis",
+    cheese: "Kaas",
+    food: "Spijscombinaties",
+    more_food: "Meer gerechten",
+    clear_food: "Alle gerechten",
+    peak: "Dit jaar op zijn best",
+    peak_range: "Geschatte piek",
+    dishes: "Aanbevolen gerechten",
     placeholder: "Wijnen zoeken...",
     clear: "Zoekopdracht wissen",
 };
@@ -3559,6 +3577,15 @@ var search$2 = {
     hold: "À garder (H)",
     current: "À boire cette année",
     overdue: "Date dépassée (P)",
+    meat: "Viande",
+    fish: "Poisson",
+    cheese: "Fromage",
+    food: "Accords mets et vins",
+    more_food: "Autres mets",
+    clear_food: "Tous les mets",
+    peak: "À son apogée cette année",
+    peak_range: "Apogée estimée",
+    dishes: "Plats suggérés",
     placeholder: "Rechercher des vins...",
     clear: "Effacer la recherche",
 };
@@ -4494,6 +4521,15 @@ var search$1 = {
     hold: "Noch lagern (H)",
     current: "Dieses Jahr trinken",
     overdue: "Überfällig (P)",
+    meat: "Fleisch",
+    fish: "Fisch",
+    cheese: "Käse",
+    food: "Speisen",
+    more_food: "Weitere Speisen",
+    clear_food: "Alle Speisen",
+    peak: "Dieses Jahr optimal",
+    peak_range: "Geschätzte beste Trinkzeit",
+    dishes: "Passende Gerichte",
     placeholder: "Weine suchen...",
     clear: "Suche löschen",
 };
@@ -5429,6 +5465,15 @@ var search = {
     hold: "Gem (H)",
     current: "Drik i år",
     overdue: "Overskredet (P)",
+    meat: "Kød",
+    fish: "Fisk",
+    cheese: "Ost",
+    food: "Madparring",
+    more_food: "Flere retter",
+    clear_food: "Alle retter",
+    peak: "Bedst i år",
+    peak_range: "Anslået højdepunkt",
+    dishes: "Foreslåede retter",
     placeholder: "Søg i vine...",
     clear: "Ryd søgning",
 };
@@ -5710,6 +5755,7 @@ function buildHaystack(wine, extra) {
         wine.notes,
         wine.description,
         wine.food_pairings,
+        Array.isArray(wine.suggested_dishes) ? wine.suggested_dishes.join(" ") : "",
         wine.alcohol,
         wine.barcode,
         wine.drink_by,
@@ -5775,9 +5821,60 @@ function drinkByYear(wine) {
 function rackDisposition(wines) {
     return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
 }
+// Older imports can have categories in notes, followed by a separate dish list.
+// Match category tokens only, never arbitrary text in the tasting notes.
+const quickFoods = ["meat", "fish", "cheese"];
+const foodAliases = {
+    meat: ["meat", "fleisch", "viande", "vlees", "kød", "red meat", "rotes fleisch"],
+    fish: ["fish", "fisch", "poisson", "vis", "fisk", "fatty fish", "lean fish", "süsswasserfisch"],
+    cheese: ["cheese", "käse", "fromage", "kaas", "ost", "hartkäse", "frischkäse",
+        "ziegenkäse", "blauschimmelkäse", "hard cheese", "mature and hard cheese", "soft cheese"],
+    poultry: ["poultry", "geflügel", "volaille", "gevogelte", "fjerkræ", "chicken", "poulet"],
+    beef: ["beef", "rind", "rindfleisch", "boeuf", "bœuf", "rundvlees", "oksekød"],
+    pork: ["pork", "schwein", "porc", "varkensvlees", "svinekød"],
+    veal: ["veal", "kalb", "veau", "kalfsvlees", "kalvekød"],
+    lamb: ["lamb", "lamm", "agneau", "lam"],
+    game: ["game", "wild", "gibier", "vildt"],
+    vegetarian: ["vegetarian", "vegetarisch", "végétarien", "vegetarisk"],
+    seafood: ["seafood", "shellfish", "meeresfrüchte", "fruits de mer", "zeevruchten", "skaldyr"],
+    grill: ["grill", "bbq", "barbecue", "grillades"],
+    dessert: ["dessert", "desserts", "nagerecht"],
+    aperitif: ["apéro", "aperitif", "apéritif"],
+};
+const aliases = new Map(Object.entries(foodAliases).flatMap(([key, values]) => values.map((value) => [normalizeText(value), key])));
+function foodTags(wine) {
+    const tags = new Map();
+    const legacy = String(wine.notes || "").match(/(?:^|\n)Kategorien:\s*([^\n.]+)/i)?.[1];
+    const source = legacy || (typeof wine.food_pairings === "string" ? wine.food_pairings : "");
+    for (const part of source.split(/[,;()•/]/)) {
+        const label = part.trim();
+        if (!label)
+            continue;
+        const token = normalizeText(label);
+        const key = aliases.get(token) || token;
+        tags.set(key, label);
+        if (["beef", "veal", "pork", "poultry", "lamb", "game"].includes(key)) {
+            tags.set("meat", "Meat");
+        }
+    }
+    return tags;
+}
+function foodFacets(wines) {
+    const facets = new Map();
+    for (const wine of wines) {
+        for (const [key, label] of foodTags(wine)) {
+            const previous = facets.get(key);
+            if (previous)
+                previous.count++;
+            else
+                facets.set(key, { label, count: 1 });
+        }
+    }
+    return facets;
+}
 function groupRackWines(wines, year) {
     const groups = {
-        drink: [], hold: [], overdue: [], current: [],
+        drink: [], hold: [], overdue: [], current: [], peak: [],
     };
     for (const wine of wines) {
         if (wine.disposition === "D")
@@ -5786,6 +5883,10 @@ function groupRackWines(wines, year) {
             groups.hold.push(wine);
         if (wine.disposition === "P")
             groups.overdue.push(wine);
+        if (wine.type !== "spirit" && wine.optimal_from && wine.optimal_until &&
+            wine.optimal_from <= year + "-12-31" && wine.optimal_until >= year + "-01-01" &&
+            wine.optimal_from <= wine.optimal_until)
+            groups.peak.push(wine);
         if (drinkByYear(wine) === year)
             groups.current.push(wine);
     }
@@ -7803,6 +7904,18 @@ CabinetGrid = __decorate([
     t$1("cabinet-grid")
 ], CabinetGrid);
 
+function renderSuggestions(wine) {
+    return b `
+    ${wine.type !== "spirit" && wine.optimal_from && wine.optimal_until ? b `
+      <p><strong>${t("search.peak_range")}</strong> · ${wine.optimal_from} – ${wine.optimal_until}</p>
+    ` : A}
+    ${Array.isArray(wine.suggested_dishes) && wine.suggested_dishes.length ? b `
+      <strong>${t("search.dishes")}</strong>
+      <ul>${wine.suggested_dishes.map((dish) => b `<li>${dish}</li>`)}</ul>
+    ` : A}
+  `;
+}
+
 /** Resize a base64 JPEG (no data: prefix) to a thumbnail data URL for storage.
  *  640px/0.78 keeps back-label text (small print, appellation info) legible
  *  while staying well within reason for a JSON-embedded data URI — roughly
@@ -9029,6 +9142,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
                 ? b `<div class="wine-description">${wine.description}</div>`
                 : A}
 
+                ${renderSuggestions(wine)}
                 <!-- Info chips (grape, food, alcohol, etc.) -->
                 ${wine.food_pairings || wine.alcohol || wine.grape_variety
                 ? b `
@@ -10357,6 +10471,10 @@ let AddWineDialog = class AddWineDialog extends i {
                     retail_price: r.estimated_price || null,
                     ai_ratings: r.ai_ratings || null,
                     notes: r.notes || "",
+                    food_pairings: r.food_pairings || "",
+                    suggested_dishes: r.suggested_dishes,
+                    optimal_from: r.optimal_from,
+                    optimal_until: r.optimal_until,
                     barcode: r.barcode || this._wineData.barcode || "",
                     image_url: thumbUrl,
                     back_image_url: backThumbUrl,
@@ -10834,6 +10952,10 @@ let AddWineDialog = class AddWineDialog extends i {
           </div>
         </div>
 
+        ${this._wineData.food_pairings ? b `
+          <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
+        ` : A}
+        ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
           <textarea
@@ -17218,6 +17340,7 @@ let WineCellarCard = class WineCellarCard extends i {
         this._stats = null;
         this._activeTab = "all";
         this._searchQuery = "";
+        this._foodFilter = "";
         this._drinkFilter = null;
         this._matchIds = [];
         this._searchFilter = "all";
@@ -17305,7 +17428,8 @@ let WineCellarCard = class WineCellarCard extends i {
     // The language is set before every render, from the card's `language`
     // option or the HA user's language, so every child renders in it too.
     willUpdate(changed) {
-        if (this._drinkFilter && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+        if ((this._drinkFilter || this._foodFilter) && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+            this._foodFilter = "";
             this._drinkFilter = null;
             this._searchQuery = "";
             this._searchFilter = "all";
@@ -17999,6 +18123,7 @@ let WineCellarCard = class WineCellarCard extends i {
         // bottle's own rack.
         this._searchQuery = "";
         this._searchFilter = "all";
+        this._foodFilter = "";
         this._drinkFilter = null;
         this._activeTab = loc.cabinet.id;
         // Mark the bottle on the rack drawing regardless of whether a side panel
@@ -18431,6 +18556,9 @@ let WineCellarCard = class WineCellarCard extends i {
                     notes: this._copiedWine.notes,
                     description: this._copiedWine.description,
                     food_pairings: this._copiedWine.food_pairings,
+                    suggested_dishes: this._copiedWine.suggested_dishes,
+                    optimal_from: this._copiedWine.optimal_from,
+                    optimal_until: this._copiedWine.optimal_until,
                     alcohol: this._copiedWine.alcohol,
                     ratings_count: this._copiedWine.ratings_count,
                     cabinet_id: cabinetId,
@@ -18860,8 +18988,20 @@ let WineCellarCard = class WineCellarCard extends i {
         const title = this._config?.title || "Cork Dork";
         const filteredWines = this._getFilteredWines();
         const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-        const groups = groupRackWines(filteredWines, new Date().getFullYear());
-        const matches = canFilter && this._drinkFilter ? groups[this._drinkFilter] : null;
+        const year = new Date().getFullYear();
+        const food = canFilter ? this._foodFilter : "";
+        const drink = canFilter ? this._drinkFilter : null;
+        const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
+        const groups = groupRackWines(paired, year);
+        const matches = drink ? groups[drink] : food ? paired : null;
+        const facets = foodFacets(drink ? groupRackWines(filteredWines, year)[drink] : filteredWines);
+        if (food && !facets.has(food)) {
+            // Keep the active category visible even when a second filter removes its last match.
+            const label = foodFacets(this._wines).get(food)?.label ?? food;
+            facets.set(food, { label, count: 0 });
+        }
+        const extra = [...facets].filter(([key]) => !quickFoods.some((q) => q === key))
+            .sort((a, b) => a[1].label.localeCompare(b[1].label));
         const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
         const allUnassigned = this._getUnassignedWines();
         const unassignedWines = matches ? this._getUnassignedWines(matches) : allUnassigned;
@@ -19074,18 +19214,36 @@ let WineCellarCard = class WineCellarCard extends i {
         ></wine-search-bar>
         ${canFilter ? b `
           <div class="drink-filters">
-            ${["drink", "hold", "overdue", "current"].map((key) => b `
+            ${["drink", "hold", "overdue", "current", "peak"].map((key) => b `
               <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
                 aria-pressed=${this._drinkFilter === key}
                 @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
                 ${t(`search.${key}`)} (${groups[key].length})
               </button>
             `)}
+          </div>
+          <div class="drink-filters" role="group" aria-label=${t("search.food")}>
+            ${quickFoods.map((key) => b `
+              <button class="tab ${food === key ? "active" : ""}" aria-pressed=${food === key}
+                @click=${() => { this._foodFilter = food === key ? "" : key; }}>
+                ${t(`search.${key}`)} (${facets.get(key)?.count ?? 0})
+              </button>
+            `)}
+            <select class="tab" aria-label=${t("search.more_food")} style="max-width:100%; color:var(--wc-text); background:var(--wc-bg)"
+              @change=${(e) => { this._foodFilter = e.target.value; }}>
+              <option value="" .selected=${!extra.some(([key]) => key === food)}>${t("search.more_food")}</option>
+              ${extra.map(([key, item]) => b `
+                <option value=${key} .selected=${food === key}>${item.label} (${item.count})</option>
+              `)}
+            </select>
+            ${food ? b `<button class="tab active" @click=${() => { this._foodFilter = ""; }}>
+              ${t("search.clear_food")} ×
+            </button>` : A}
             ${matches?.length === 0 ? b `<span role="status">${t("card.no_matches")}</span>` : A}
           </div>
         ` : A}
         ${matches && this._matchIds.length ? b `
-          <dialog class="rack-matches" aria-label=${t(`search.${this._drinkFilter}`)}
+          <dialog class="rack-matches" aria-label=${drink ? t(`search.${drink}`) : t("search.food")}
             @close=${() => { this._matchIds = []; }}>
             ${matches.filter((w) => this._matchIds.includes(w.id))
             .sort((a, b) => (a.depth || 0) - (b.depth || 0))
@@ -20137,7 +20295,7 @@ WineCellarCard.styles = [
       .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
       .drink-filters [data-status="hold"] { --status-color: #1565c0; }
       .drink-filters [data-status="overdue"] { --status-color: #c62828; }
-      .drink-filters [data-status]:not([data-status="current"])::before {
+      .drink-filters [data-status]:not([data-status="current"], [data-status="peak"])::before {
         content: "";
         display: inline-block;
         width: 0.7em;
@@ -20463,6 +20621,9 @@ __decorate([
 __decorate([
     r()
 ], WineCellarCard.prototype, "_searchQuery", void 0);
+__decorate([
+    r()
+], WineCellarCard.prototype, "_foodFilter", void 0);
 __decorate([
     r()
 ], WineCellarCard.prototype, "_drinkFilter", void 0);

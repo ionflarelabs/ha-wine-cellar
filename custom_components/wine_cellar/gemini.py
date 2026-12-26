@@ -288,6 +288,49 @@ Wine analysis rules (apply to every wine):
   - rating_ws = Wine Spectator, rating_rp = Robert Parker, rating_jd = Jeb Dunnuck, rating_ag = Antonio Galloni"""
 
 
+PAIRING_PROMPT = """
+
+Include three additional fields in the same JSON object:
+- "food_pairings": an array of short, localized food categories, e.g. Meat, Beef,
+  Fish, Poultry, Seafood, Cheese, Vegetarian, Grill, Pasta, Pizza, Risotto,
+  Mushrooms, Vegetables, Lamb, Pork, Veal, Game, Stews, Fondue, Raclette,
+  Sushi, Aperitif, Dessert, Digestif. Include both broad and specific matches.
+- "suggested_dishes": four distinct, concrete dishes matching those categories
+  and this bottle, each a short string in the requested language.
+- "peak_years": [first, last] as integer years for the best part of drink_window,
+  inclusive. Consider vintage, region and style. Use null for spirits or if
+  uncertain. A peak may already be in the past.
+Estimate retail price for one bottle considering vintage and visible volume,
+never a case price. Leave unknown prices null."""
+
+
+def _pairing_fields(result: dict[str, Any], wine_type: str) -> dict[str, Any]:
+    """Optional AI extras must never invalidate a successful label scan."""
+    fields: dict[str, Any] = {}
+    for key in ("food_pairings", "suggested_dishes"):
+        values = result.get(key)
+        if not isinstance(values, list):
+            continue
+        items = {
+            value.strip().casefold(): value.strip()
+            for value in values
+            if isinstance(value, str) and 0 < len(value.strip()) <= 160
+        }
+        if key == "food_pairings" and items:
+            fields[key] = ", ".join(list(items.values())[:24])
+        elif key == "suggested_dishes" and len(items) == 4:
+            fields[key] = list(items.values())
+
+    peak = result.get("peak_years")
+    window = re.fullmatch(r"([12]\d{3})\s*[-–]\s*([12]\d{3})", str(result.get("drink_window")).strip())
+    if (wine_type != "spirit" and window and isinstance(peak, list)
+            and len(peak) == 2 and all(type(y) is int for y in peak)
+            and int(window[1]) <= peak[0] <= peak[1] <= int(window[2])):
+        fields["optimal_from"] = f"{peak[0]}-01-01"
+        fields["optimal_until"] = f"{peak[1]}-12-31"
+    return fields
+
+
 class BaseAIClient:
     """Shared prompt-building and response validation for wine AI enrichment.
 
@@ -338,7 +381,7 @@ class BaseAIClient:
             "label. Combine information from both — the back label often has "
             "the vintage year and sometimes a barcode that the front doesn't show."
             if back_image_base64 else ""
-        ) + _language_suffix(language)
+        ) + PAIRING_PROMPT + _language_suffix(language)
 
         result = await self._call_ai(
             prompt, image_base64, timeout_s=45, temperature=0.1, extra_image_base64=back_image_base64
@@ -399,6 +442,7 @@ class BaseAIClient:
             "vintage": vintage,
             "type": wine_type,
             "grape_variety": str(result.get("grape_variety", "")).strip(),
+            **_pairing_fields(result, wine_type),
             "disposition": disp,
             "drink_by": str(result.get("drink_by", "")).strip(),
             "drink_window": str(result.get("drink_window", "")).strip(),
@@ -628,7 +672,7 @@ Rules:
             "variety, alcohol %, and reproduce any tasting note or description "
             "printed on the label itself rather than inventing a generic one."
             if front_photo else ""
-        ) + _language_suffix(language)
+        ) + PAIRING_PROMPT + _language_suffix(language)
 
         result = await self._call_ai(
             prompt, front_photo, timeout_s=45, temperature=0.2, extra_image_base64=back_photo
@@ -650,6 +694,7 @@ Rules:
                 est_price = None
 
         return {
+            **_pairing_fields(result, wine_type),
             "disposition": disp,
             "drink_by": str(result.get("drink_by", "")).strip(),
             "drink_window": str(result.get("drink_window", "")).strip(),

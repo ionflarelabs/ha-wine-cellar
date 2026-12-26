@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { Wine, Cabinet, CellarStats, WINE_TYPE_COLORS, WineType, StorageRow, StorageRowType, BOX_SIZES, getRackSlots, getWineLocation } from "./models";
-import { groupRackWines, matchesQuery } from "./utils/search";
+import { foodFacets, foodTags, groupRackWines, matchesQuery, quickFoods } from "./utils/search";
 import { getLanguage, setLanguage, t, tn } from "./i18n/index";
 import { Finding, analyzeArrangement } from "./utils/arrange";
 
@@ -50,6 +50,7 @@ export class WineCellarCard extends LitElement {
   @state() private _stats: CellarStats | null = null;
   @state() private _activeTab = "all";
   @state() private _searchQuery = "";
+  @state() private _foodFilter = "";
   @state() private _drinkFilter: keyof ReturnType<typeof groupRackWines> | null = null;
   @state() private _matchIds: string[] = [];
   @state() private _searchFilter = "all";
@@ -276,7 +277,7 @@ export class WineCellarCard extends LitElement {
       .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
       .drink-filters [data-status="hold"] { --status-color: #1565c0; }
       .drink-filters [data-status="overdue"] { --status-color: #c62828; }
-      .drink-filters [data-status]:not([data-status="current"])::before {
+      .drink-filters [data-status]:not([data-status="current"], [data-status="peak"])::before {
         content: "";
         display: inline-block;
         width: 0.7em;
@@ -585,7 +586,8 @@ export class WineCellarCard extends LitElement {
   // The language is set before every render, from the card's `language`
   // option or the HA user's language, so every child renders in it too.
   willUpdate(changed: PropertyValues) {
-    if (this._drinkFilter && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+    if ((this._drinkFilter || this._foodFilter) && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+      this._foodFilter = "";
       this._drinkFilter = null;
       this._searchQuery = "";
       this._searchFilter = "all";
@@ -1335,6 +1337,7 @@ export class WineCellarCard extends LitElement {
     // bottle's own rack.
     this._searchQuery = "";
     this._searchFilter = "all";
+    this._foodFilter = "";
     this._drinkFilter = null;
     this._activeTab = loc.cabinet.id;
 
@@ -1782,6 +1785,9 @@ export class WineCellarCard extends LitElement {
           notes: this._copiedWine.notes,
           description: this._copiedWine.description,
           food_pairings: this._copiedWine.food_pairings,
+          suggested_dishes: this._copiedWine.suggested_dishes,
+          optimal_from: this._copiedWine.optimal_from,
+          optimal_until: this._copiedWine.optimal_until,
           alcohol: this._copiedWine.alcohol,
           ratings_count: this._copiedWine.ratings_count,
           cabinet_id: cabinetId,
@@ -2219,8 +2225,20 @@ export class WineCellarCard extends LitElement {
     const title = this._config?.title || "Cork Dork";
     const filteredWines = this._getFilteredWines();
     const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-    const groups = groupRackWines(filteredWines, new Date().getFullYear());
-    const matches = canFilter && this._drinkFilter ? groups[this._drinkFilter] : null;
+    const year = new Date().getFullYear();
+    const food = canFilter ? this._foodFilter : "";
+    const drink = canFilter ? this._drinkFilter : null;
+    const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
+    const groups = groupRackWines(paired, year);
+    const matches = drink ? groups[drink] : food ? paired : null;
+    const facets = foodFacets(drink ? groupRackWines(filteredWines, year)[drink] : filteredWines);
+    if (food && !facets.has(food)) {
+      // Keep the active category visible even when a second filter removes its last match.
+      const label = foodFacets(this._wines).get(food)?.label ?? food;
+      facets.set(food, { label, count: 0 });
+    }
+    const extra = [...facets].filter(([key]) => !quickFoods.some((q) => q === key))
+      .sort((a, b) => a[1].label.localeCompare(b[1].label));
     const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
     const allUnassigned = this._getUnassignedWines();
     const unassignedWines = matches ? this._getUnassignedWines(matches) : allUnassigned;
@@ -2436,18 +2454,36 @@ export class WineCellarCard extends LitElement {
         ></wine-search-bar>
         ${canFilter ? html`
           <div class="drink-filters">
-            ${(["drink", "hold", "overdue", "current"] as const).map((key) => html`
+            ${(["drink", "hold", "overdue", "current", "peak"] as const).map((key) => html`
               <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
                 aria-pressed=${this._drinkFilter === key}
                 @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
                 ${t(`search.${key}`)} (${groups[key].length})
               </button>
             `)}
+          </div>
+          <div class="drink-filters" role="group" aria-label=${t("search.food")}>
+            ${quickFoods.map((key) => html`
+              <button class="tab ${food === key ? "active" : ""}" aria-pressed=${food === key}
+                @click=${() => { this._foodFilter = food === key ? "" : key; }}>
+                ${t(`search.${key}`)} (${facets.get(key)?.count ?? 0})
+              </button>
+            `)}
+            <select class="tab" aria-label=${t("search.more_food")} style="max-width:100%; color:var(--wc-text); background:var(--wc-bg)"
+              @change=${(e: Event) => { this._foodFilter = (e.target as HTMLSelectElement).value; }}>
+              <option value="" .selected=${!extra.some(([key]) => key === food)}>${t("search.more_food")}</option>
+              ${extra.map(([key, item]) => html`
+                <option value=${key} .selected=${food === key}>${item.label} (${item.count})</option>
+              `)}
+            </select>
+            ${food ? html`<button class="tab active" @click=${() => { this._foodFilter = ""; }}>
+              ${t("search.clear_food")} ×
+            </button>` : nothing}
             ${matches?.length === 0 ? html`<span role="status">${t("card.no_matches")}</span>` : nothing}
           </div>
         ` : nothing}
         ${matches && this._matchIds.length ? html`
-          <dialog class="rack-matches" aria-label=${t(`search.${this._drinkFilter}`)}
+          <dialog class="rack-matches" aria-label=${drink ? t(`search.${drink}`) : t("search.food")}
             @close=${() => { this._matchIds = []; }}>
             ${matches.filter((w) => this._matchIds.includes(w.id))
               .sort((a, b) => (a.depth || 0) - (b.depth || 0))

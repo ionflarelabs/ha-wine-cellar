@@ -1,3 +1,4 @@
+import { renderSuggestions } from "./wine-suggestions";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Wine, Cabinet, TastingNotes, WINE_TYPES, wineTypeLabel, WINE_TYPE_COLORS, WineType, removalReasons, getWineLocation, grapeFieldLabel } from "../models";
@@ -1260,6 +1261,7 @@ export class WineDetailDialog extends LitElement {
                   ? html`<div class="wine-description">${wine.description}</div>`
                   : nothing}
 
+                ${renderSuggestions(wine)}
                 <!-- Info chips (grape, food, alcohol, etc.) -->
                 ${wine.food_pairings || wine.alcohol || wine.grape_variety
                   ? html`
