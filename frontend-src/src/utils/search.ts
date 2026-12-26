@@ -1,4 +1,4 @@
-import { Wine, Cabinet } from "../models";
+import type { Wine, Cabinet } from "../models";
 
 // Shared search / filter / sort helpers.
 //
@@ -118,6 +118,24 @@ export function drinkByYear(wine: Wine): number | null {
     return parseInt(windowYears[windowYears.length - 1], 10);
   }
   return null;
+}
+
+// A slot badge summarizes visible bottles, independent of their physical order.
+export function rackDisposition(wines: Wine[]): string {
+  return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+
+export function groupRackWines(wines: Wine[], year: number) {
+  const groups: Record<"drink" | "hold" | "overdue" | "current", Wine[]> = {
+    drink: [], hold: [], overdue: [], current: [],
+  };
+  for (const wine of wines) {
+    if (wine.disposition === "D") groups.drink.push(wine);
+    if (wine.disposition === "H") groups.hold.push(wine);
+    if (wine.disposition === "P") groups.overdue.push(wine);
+    if (drinkByYear(wine) === year) groups.current.push(wine);
+  }
+  return groups;
 }
 
 // Wines with no drink-by data sort to the bottom in *both* directions —
