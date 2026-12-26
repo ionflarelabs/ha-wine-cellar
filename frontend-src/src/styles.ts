@@ -447,6 +447,29 @@ export const sharedStyles = css`
     gap: 8px;
   }
 
+  /* In the HA app these panels can extend under the phone's status bar. */
+  @media (max-width: 599px), (pointer: coarse) {
+    .depth-panel-header {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--wc-bg);
+      padding-top: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
+      padding-right: calc(16px + env(safe-area-inset-right, 0px));
+      padding-left: calc(16px + env(safe-area-inset-left, 0px));
+    }
+
+    .depth-panel-close {
+      min-width: 48px;
+      min-height: 48px;
+      flex-shrink: 0;
+    }
+
+    .depth-panel-slots {
+      padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
   .depth-slot {
     position: relative;
     border-radius: 10px;
