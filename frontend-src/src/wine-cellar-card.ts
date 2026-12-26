@@ -32,6 +32,12 @@ interface WineCellarCardConfig {
   language?: string;
 }
 
+// On phones, pair narrow racks without squeezing wider racks or storage bins.
+function isNarrowRack(cab: Cabinet): boolean {
+  return cab.type === "grid" && cab.cols <= 2 && !cab.storage_rows?.length
+    && !cab.has_bottom_zone && cab.layout !== "full_width";
+}
+
 // CSS placement for a rack's chosen position on the card.
 function cabinetPlacement(cab: Cabinet): string {
   if (cab.layout === "full_width") return "grid-column: 1 / -1;";
@@ -496,24 +502,53 @@ export class WineCellarCard extends LitElement {
         background: rgba(114, 47, 55, 0.08);
       }
 
-      /* Phone: stack cabinets vertically */
+      /* Phone: keep the card within its HA section, even with long action labels. */
       @media (max-width: 599px) {
+        :host {
+          contain: inline-size;
+          min-width: 0;
+        }
         .header-row {
-          padding: 12px 12px 6px;
+          flex-wrap: wrap;
+          gap: 6px;
+          padding: 8px 8px 4px;
+        }
+        .header-actions {
+          min-width: 0;
+          width: 100%;
+          justify-content: flex-start;
+          gap: 5px;
+        }
+        .header-actions button {
+          min-height: 30px;
+          max-width: 100%;
+          white-space: normal;
+          overflow-wrap: anywhere;
         }
         .title {
           font-size: 1.1em;
         }
         .stats-bar {
           flex-wrap: wrap;
-          gap: 8px;
-          padding: 6px 12px;
+          gap: 5px 9px;
+          padding: 5px 8px;
           font-size: 0.8em;
         }
+        .tab-bar {
+          padding: 4px 8px;
+        }
         .cabinets-row {
-          grid-template-columns: 1fr;
-          gap: 10px;
-          padding: 8px 12px 12px;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+          padding: 5px 6px 10px;
+        }
+        .cabinets-row > cabinet-grid:not(.narrow) {
+          grid-column: 1 / -1;
+        }
+        .cabinets-row > cabinet-grid.narrow:only-child {
+          grid-column: 1 / -1;
+          width: min(100%, 38svh);
+          justify-self: center;
         }
         .wine-list-item {
           padding: 8px;
@@ -2435,6 +2470,7 @@ export class WineCellarCard extends LitElement {
                   ? this._cabinets.map(
                       (cab) => html`
                         <cabinet-grid
+                          class=${isNarrowRack(cab) ? "narrow" : ""}
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
                           .wines=${this._getCabinetWines(cab.id)}
@@ -2457,6 +2493,7 @@ export class WineCellarCard extends LitElement {
                       .map(
                         (cab) => html`
                           <cabinet-grid
+                            class=${isNarrowRack(cab) ? "narrow" : ""}
                             .cabinet=${cab}
                             .wines=${this._getCabinetWines(cab.id)}
                             .highlightWineId=${this._highlightWineId}
