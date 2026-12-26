@@ -1,4 +1,4 @@
-import { Wine, Cabinet } from "../models";
+import type { Wine, Cabinet } from "../models";
 
 // Shared search / filter / sort helpers.
 //
@@ -118,6 +118,18 @@ export function drinkByYear(wine: Wine): number | null {
     return parseInt(windowYears[windowYears.length - 1], 10);
   }
   return null;
+}
+
+export function groupByDrinkYear(wines: Wine[], year: number) {
+  const current: Wine[] = [];
+  const overdue: Wine[] = [];
+  for (const wine of wines) {
+    const end = drinkByYear(wine);
+    if (end === null) continue;
+    if (end === year) current.push(wine);
+    else if (end < year) overdue.push(wine);
+  }
+  return { current, overdue };
 }
 
 // Wines with no drink-by data sort to the bottom in *both* directions —

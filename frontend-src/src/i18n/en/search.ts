@@ -2,6 +2,8 @@
 // Keys are snake_case; values may use {placeholders} filled by t()/tn().
 // Plural strings are objects: { one: "...", other: "..." } used with tn().
 export default {
+  current: "Drink this year",
+  overdue: "Overdue",
   placeholder: "Search wines...",
   clear: "Clear search",
 };

@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { Wine, Cabinet, CellarStats, WINE_TYPE_COLORS, WineType, StorageRow, StorageRowType, BOX_SIZES, getRackSlots, getWineLocation } from "./models";
-import { matchesQuery } from "./utils/search";
+import { groupByDrinkYear, matchesQuery } from "./utils/search";
 import { getLanguage, setLanguage, t, tn } from "./i18n/index";
 import { Finding, analyzeArrangement } from "./utils/arrange";
 
@@ -50,6 +50,8 @@ export class WineCellarCard extends LitElement {
   @state() private _stats: CellarStats | null = null;
   @state() private _activeTab = "all";
   @state() private _searchQuery = "";
+  @state() private _drinkFilter: "current" | "overdue" | null = null;
+  @state() private _matchIds: string[] = [];
   @state() private _searchFilter = "all";
   @state() private _selectedWine: Wine | null = null;
   @state() private _showDetail = false;
@@ -262,6 +264,29 @@ export class WineCellarCard extends LitElement {
         align-items: center;
         flex-wrap: wrap;
         justify-content: flex-end;
+      }
+
+      .drink-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 12px 8px;
+      }
+
+      .rack-matches {
+        background: var(--wc-bg);
+        color: inherit;
+        border: none;
+        border-radius: 12px;
+        max-width: min(90vw, 400px);
+        box-sizing: border-box;
+      }
+      .rack-matches button {
+        display: block;
+        white-space: normal;
+        width: 100%;
+        margin-top: 8px;
+        min-height: 44px;
       }
 
       .cabinets-row {
@@ -546,6 +571,11 @@ export class WineCellarCard extends LitElement {
   // The language is set before every render, from the card's `language`
   // option or the HA user's language, so every child renders in it too.
   willUpdate(changed: PropertyValues) {
+    if (this._drinkFilter && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+      this._drinkFilter = null;
+      this._searchQuery = "";
+      this._searchFilter = "all";
+    }
     if (changed.has("hass") || changed.has("_config")) {
       const before = getLanguage();
       setLanguage(this._config?.language || this.hass?.locale?.language || this.hass?.language);
@@ -740,7 +770,9 @@ export class WineCellarCard extends LitElement {
     let wines = [...this._wines];
 
     // Filter by active tab (cabinet)
-    if (this._activeTab !== "all") {
+    if (this._activeTab === "unassigned") {
+      wines = this._getUnassignedWines();
+    } else if (this._activeTab !== "all") {
       wines = wines.filter((w) => w.cabinet_id === this._activeTab);
     }
 
@@ -1289,6 +1321,7 @@ export class WineCellarCard extends LitElement {
     // bottle's own rack.
     this._searchQuery = "";
     this._searchFilter = "all";
+    this._drinkFilter = null;
     this._activeTab = loc.cabinet.id;
 
     // Mark the bottle on the rack drawing regardless of whether a side panel
@@ -2137,13 +2170,27 @@ export class WineCellarCard extends LitElement {
     this._searchFilter = e.detail.filter;
   }
 
-  private _getCabinetWines(cabinetId: string): Wine[] {
-    return this._wines.filter((w) => w.cabinet_id === cabinetId);
+  private async _onRackMatches(e: CustomEvent<Wine[]>) {
+    if (e.detail.length === 1) return this._openMatch(e.detail[0]);
+    this._matchIds = e.detail.map((wine) => wine.id);
+    await this.updateComplete;
+    this.shadowRoot?.querySelector<HTMLDialogElement>(".rack-matches")?.showModal();
   }
 
-  private _getUnassignedWines(): Wine[] {
+  private _openMatch(wine: Wine) {
+    this._matchIds = [];
+    this._selectedWine = wine;
+    this._detailMode = "cellar";
+    this._showDetail = true;
+  }
+
+  private _getCabinetWines(cabinetId: string, wines = this._wines): Wine[] {
+    return wines.filter((w) => w.cabinet_id === cabinetId);
+  }
+
+  private _getUnassignedWines(wines = this._wines): Wine[] {
     const cabinetIds = new Set(this._cabinets.map((c) => c.id));
-    return this._wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
+    return wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
   }
 
   render() {
@@ -2157,8 +2204,12 @@ export class WineCellarCard extends LitElement {
 
     const title = this._config?.title || "Cork Dork";
     const filteredWines = this._getFilteredWines();
-    const isSearching = !!(this._searchQuery || this._searchFilter !== "all");
-    const unassignedWines = this._getUnassignedWines();
+    const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
+    const groups = groupByDrinkYear(filteredWines, new Date().getFullYear());
+    const matches = canFilter && this._drinkFilter ? groups[this._drinkFilter] : null;
+    const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
+    const allUnassigned = this._getUnassignedWines();
+    const unassignedWines = matches ? this._getUnassignedWines(matches) : allUnassigned;
     const showGrid = !isSearching && this._activeTab !== "buy-list" && this._activeTab !== "unassigned" && (this._activeTab === "all" || this._cabinets.some((c) => c.id === this._activeTab));
     const showBuyList = this._activeTab === "buy-list" && !isSearching;
     const showUnassigned = this._activeTab === "unassigned" && !isSearching;
@@ -2331,14 +2382,14 @@ export class WineCellarCard extends LitElement {
               </button>
             `
           )}
-          ${unassignedWines.length > 0
+          ${allUnassigned.length > 0
             ? html`
                 <button
                   class="tab ${this._activeTab === "unassigned" ? "active" : ""}"
                   @click=${() => (this._activeTab = "unassigned")}
                   style="${this._activeTab !== "unassigned" ? "border-color: #e65100; color: #e65100;" : ""}"
                 >
-                  ${t("card.tabs.unassigned", { count: unassignedWines.length })}
+                  ${t("card.tabs.unassigned", { count: allUnassigned.length })}
                 </button>
               `
             : nothing}
@@ -2369,6 +2420,31 @@ export class WineCellarCard extends LitElement {
           .filter=${this._searchFilter}
           @search-change=${this._onSearch}
         ></wine-search-bar>
+        ${canFilter ? html`
+          <div class="drink-filters">
+            ${(["current", "overdue"] as const).map((key) => html`
+              <button class="tab ${this._drinkFilter === key ? "active" : ""}"
+                aria-pressed=${this._drinkFilter === key}
+                @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
+                ${t(`search.${key}`)} (${groups[key].length})
+              </button>
+            `)}
+            ${matches?.length === 0 ? html`<span role="status">${t("card.no_matches")}</span>` : nothing}
+          </div>
+        ` : nothing}
+        ${matches && this._matchIds.length ? html`
+          <dialog class="rack-matches" aria-label=${t(`search.${this._drinkFilter}`)}
+            @close=${() => { this._matchIds = []; }}>
+            ${matches.filter((w) => this._matchIds.includes(w.id))
+              .sort((a, b) => (a.depth || 0) - (b.depth || 0))
+              .map((wine) => html`
+                <button class="tab" @click=${() => this._openMatch(wine)}>
+                  ${this._getDepthLabel(wine.depth || 0)} · ${wine.name} ${wine.vintage || ""}
+                </button>
+              `)}
+            <button class="tab active" @click=${() => { this._matchIds = []; }}>${t("common.close")}</button>
+          </dialog>
+        ` : nothing}
 
         <!-- Cabinet grids -->
         ${Object.keys(this._pendingRemovals).length > 0 || this._vivinoConflicts.length > 0 ? html`
@@ -2430,14 +2506,15 @@ export class WineCellarCard extends LitElement {
         ` : nothing}
         ${showGrid
           ? html`
-              <div class="cabinets-row" style=${this._cabinetColumnsStyle()}>
+              <div class="cabinets-row" @rack-matches=${this._onRackMatches} style=${this._cabinetColumnsStyle()}>
                 ${this._activeTab === "all"
                   ? this._cabinets.map(
                       (cab) => html`
                         <cabinet-grid
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
-                          .wines=${this._getCabinetWines(cab.id)}
+                          .filtered=${!!matches}
+                          .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                           .highlightWineId=${this._highlightWineId}
                           .removalHighlightIds=${this._removalHighlightIds}
                           @cell-click=${this._onCellClick}
@@ -2458,7 +2535,8 @@ export class WineCellarCard extends LitElement {
                         (cab) => html`
                           <cabinet-grid
                             .cabinet=${cab}
-                            .wines=${this._getCabinetWines(cab.id)}
+                            .filtered=${!!matches}
+                            .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                             .highlightWineId=${this._highlightWineId}
                             .removalHighlightIds=${this._removalHighlightIds}
                             @cell-click=${this._onCellClick}
