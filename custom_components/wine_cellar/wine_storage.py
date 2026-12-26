@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -21,6 +22,37 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+
+
+def _prepare_peak(wine: dict[str, Any]) -> None:
+    """Read explicitly marked legacy estimates once, keeping notes untouched."""
+    if wine.get("type") == "spirit":
+        wine.pop("optimal_from", None)
+        wine.pop("optimal_until", None)
+        return
+    # Explicit nulls mean the owner cleared the dates, even if notes remain.
+    if "optimal_from" in wine or "optimal_until" in wine:
+        return
+    match = re.search(
+        r"^★ (?:Beste Trinkzeit|Best drinking period): ([12]\d{3})\s*[-–]\s*([12]\d{3})(?=\s|[.]|$)",
+        str(wine.get("notes") or ""), re.MULTILINE,
+    )
+    if match and match[1] <= match[2]:
+        wine["optimal_from"] = f"{match[1]}-01-01"
+        wine["optimal_until"] = f"{match[2]}-12-31"
+
+
+def _valid_peak(start: Any, end: Any) -> bool:
+    if start is None and end is None:
+        return True
+    if not isinstance(start, str) or not isinstance(end, str):
+        return False
+    try:
+        first, last = date.fromisoformat(start), date.fromisoformat(end)
+    except ValueError:
+        return False
+    return (1000 <= first.year and last.year <= 2999 and first <= last
+            and first.isoformat() == start and last.isoformat() == end)
 
 
 class WineCellarStorage:
@@ -134,6 +166,7 @@ class WineCellarStorage:
                     sr["boxes"] = [sr.get("capacity", 12)]
         # Ensure all wines have retail_price and depth fields
         for wine in self._data.get(CONF_WINES, []):
+            _prepare_peak(wine)
             if "retail_price" not in wine:
                 wine["retail_price"] = None
             if "depth" not in wine:
@@ -185,7 +218,7 @@ class WineCellarStorage:
             "description": wine_data.get("description", ""),
             "food_pairings": wine_data.get("food_pairings", ""),
             **{key: wine_data[key] for key in ("suggested_dishes", "optimal_from", "optimal_until")
-               if wine_data.get(key)},
+               if key in wine_data},
             "alcohol": wine_data.get("alcohol", ""),
             "ratings_count": wine_data.get("ratings_count"),
             "cabinet_id": wine_data.get("cabinet_id", ""),
@@ -206,6 +239,9 @@ class WineCellarStorage:
             "ai_updated_at": wine_data.get("ai_updated_at"),
             "ai_checked_at": wine_data.get("ai_checked_at"),
         }
+        _prepare_peak(wine)
+        if not _valid_peak(wine.get("optimal_from"), wine.get("optimal_until")):
+            raise ValueError("Invalid peak dates")
         self._data[CONF_WINES].append(wine)
         return wine
 
@@ -274,6 +310,15 @@ class WineCellarStorage:
         """Update a wine bottle's data."""
         for wine in self._data[CONF_WINES]:
             if wine["id"] == wine_id:
+                peak_keys = {"optimal_from", "optimal_until"}
+                if updates.get("type", wine.get("type")) == "spirit":
+                    if peak_keys.intersection(wine) or peak_keys.intersection(updates):
+                        updates = {**updates, "optimal_from": None, "optimal_until": None}
+                elif peak_keys.intersection(updates):
+                    start = updates.get("optimal_from", wine.get("optimal_from"))
+                    end = updates.get("optimal_until", wine.get("optimal_until"))
+                    if not _valid_peak(start, end):
+                        raise ValueError("Invalid peak dates")
                 for key, value in updates.items():
                     if key != "id":
                         wine[key] = value

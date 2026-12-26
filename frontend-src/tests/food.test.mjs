@@ -24,7 +24,7 @@ test("pairing, search and peak filters retain the matching bottle at depth", () 
     optimal_from: "2025-01-01", optimal_until: "2027-12-31" };
   const wines = [{ ...wine, depth: 1, food_pairings: "Wine" }, wine];
   const matched = wines.filter((w) => foodTags(w).has("fish") && matchesQuery(w, "forelle", []));
-  for (const year of [2025, 2027]) assert.deepEqual(groupRackWines(matched, year).peak, [wine]);
-  assert.deepEqual(groupRackWines(matched, 2028).peak, []);
-  assert.deepEqual(groupRackWines([{ ...wine, type: "spirit" }], 2026).peak, []);
+  for (const year of [2025, 2027]) assert.deepEqual(groupRackWines(matched, year + "-01-01").peak, [wine]);
+  assert.deepEqual(groupRackWines(matched, "2028-01-01").peak, []);
+  assert.deepEqual(groupRackWines([{ ...wine, type: "spirit" }], "2026-01-01").peak, []);
 });

@@ -180,7 +180,36 @@ export function foodFacets(wines: Wine[]) {
   return facets;
 }
 
-export function groupRackWines(wines: Wine[], year: number) {
+// ISO calendar dates use the local day, including both boundaries. Parsing a
+// bare YYYY-MM-DD as an instant would shift it a day in some time zones.
+export function localDay(now = new Date()): string {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")].join("-");
+}
+
+export function untilTomorrow(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
+
+function validDay(value: unknown): value is string {
+  return typeof value === "string" && /^[12]\d{3}-\d{2}-\d{2}$/.test(value)
+    && localDay(new Date(value + "T12:00:00")) === value;
+}
+
+export function validPeak(wine: Partial<Wine>): boolean {
+  const { optimal_from: from, optimal_until: until } = wine;
+  return (!from && !until) || (validDay(from) && validDay(until) && from <= until);
+}
+
+export function peakPeriod(wine: Partial<Wine>, today: string) {
+  const { optimal_from: from, optimal_until: until } = wine;
+  if (wine.type === "spirit" || !from || !until || !validPeak(wine)) return null;
+  return { from, until, active: from <= today && today <= until };
+}
+
+export function groupRackWines(wines: Wine[], today: string) {
+  const year = Number(today.slice(0, 4));
   const groups: Record<"drink" | "hold" | "overdue" | "current" | "peak", Wine[]> = {
     drink: [], hold: [], overdue: [], current: [], peak: [],
   };
@@ -188,9 +217,7 @@ export function groupRackWines(wines: Wine[], year: number) {
     if (wine.disposition === "D") groups.drink.push(wine);
     if (wine.disposition === "H") groups.hold.push(wine);
     if (wine.disposition === "P") groups.overdue.push(wine);
-    if (wine.type !== "spirit" && wine.optimal_from && wine.optimal_until &&
-        wine.optimal_from <= year + "-12-31" && wine.optimal_until >= year + "-01-01" &&
-        wine.optimal_from <= wine.optimal_until) groups.peak.push(wine);
+    if (peakPeriod(wine, today)?.active) groups.peak.push(wine);
     if (drinkByYear(wine) === year) groups.current.push(wine);
   }
   return groups;

@@ -1,13 +1,14 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Cabinet, Wine, StorageRow, WINE_TYPE_COLORS, WineType, rowWidth } from "../models";
-import { rackDisposition } from "../utils/search";
+import { localDay, peakPeriod, rackDisposition } from "../utils/search";
 import { sharedStyles } from "../styles";
 import { t } from "../i18n/index";
 
 @customElement("cabinet-grid")
 export class CabinetGrid extends LitElement {
   @property({ attribute: false }) cabinet!: Cabinet;
+  @property({ type: String }) today = localDay();
   @property({ type: Boolean, reflect: true }) filtered = false;
   @property({ attribute: false }) wines: Wine[] = [];
   // Set briefly by "locate" so the bottle is marked on the rack drawing too,
@@ -283,6 +284,24 @@ export class CabinetGrid extends LitElement {
       .cell.filled:hover .rating-badge {
         display: block;
       }
+
+      .peak-star {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 4;
+        background: #382910;
+        color: #ffd45c;
+        border-radius: 50%;
+        font-size: 11px;
+        line-height: 1.25;
+        width: 1.25em;
+        text-align: center;
+        pointer-events: none;
+      }
+
+      .zone-box-shape { position: relative; }
+      .cell .peak-star { font-size: clamp(8px, 22cqi, 15px); }
 
       .cell .depth-badge {
         position: absolute;
@@ -861,6 +880,7 @@ export class CabinetGrid extends LitElement {
               @touchmove=${() => this._onTouchMove()}
               title="${wine.name} (${wine.vintage || t("grid.nv")})"
             >
+              ${this._peakStar([wine])}
               ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
               ${dispClass ? html`<span class="disposition ${dispClass}">${disp}</span>` : nothing}
             </div>
@@ -883,6 +903,7 @@ export class CabinetGrid extends LitElement {
       return {
         size: boxSize,
         start,
+        wines: boxWines,
         wineCount: boxWines.length,
         hasHighlight:
           !!this.highlightWineId && boxWines.some((w) => w.id === this.highlightWineId),
@@ -903,6 +924,7 @@ export class CabinetGrid extends LitElement {
           ${boxSegments.map((seg) => html`
             <div class="zone-box-item ${seg.wineCount > 0 ? "has-wine" : ""} ${seg.hasHighlight ? "locate-highlight" : ""} ${seg.hasRemoval ? "removal-highlight" : ""}">
               <div class="zone-box-shape">
+                ${this._peakStar(seg.wines)}
                 <div class="box-lid"></div>
                 <div class="box-body"><span class="box-count">${seg.wineCount}/${seg.size}</span></div>
               </div>
@@ -912,6 +934,12 @@ export class CabinetGrid extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  private _peakStar(wines: Wine[]) {
+    return wines.some((wine) => peakPeriod(wine, this.today)?.active)
+      ? html`<span class="peak-star" role="img" aria-label=${t("search.peak")} title=${t("search.peak")}>★</span>`
+      : nothing;
   }
 
   private _renderGridRow(row: number, width: number) {
@@ -961,6 +989,7 @@ export class CabinetGrid extends LitElement {
               ${frontWine
                 ? html`
                     ${frontWine.image_url ? html`<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : nothing}
+                    ${this._peakStar(wines)}
                     <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
                     ${dispClass ? html`<span class="disposition ${dispClass}">${disp}</span>` : nothing}
                     ${ratingDisplay ? html`<span class="rating-badge">★${ratingDisplay}</span>` : nothing}
@@ -1035,6 +1064,7 @@ export class CabinetGrid extends LitElement {
         ${frontWine
           ? html`
               ${frontWine.image_url ? html`<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : nothing}
+              ${this._peakStar(wines)}
               <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
               ${dispClass ? html`<span class="disposition ${dispClass}">${disp}</span>` : nothing}
               ${ratingDisplay ? html`<span class="rating-badge">★${ratingDisplay}</span>` : nothing}
@@ -1123,6 +1153,7 @@ export class CabinetGrid extends LitElement {
                       @dragend=${(e: DragEvent) => this._onDragEnd(e)}
                       title="${wine.name}"
                     >
+                      ${this._peakStar([wine])}
                       ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
                     </div>
                   `

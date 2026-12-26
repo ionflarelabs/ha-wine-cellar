@@ -2,7 +2,8 @@ import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { Wine, Cabinet, CellarStats, WINE_TYPE_COLORS, WineType, StorageRow, StorageRowType, BOX_SIZES, getRackSlots, getWineLocation } from "./models";
-import { foodFacets, foodTags, groupRackWines, matchesQuery, quickFoods } from "./utils/search";
+import { renderPeak } from "./components/wine-suggestions";
+import { localDay, untilTomorrow, foodFacets, foodTags, groupRackWines, matchesQuery, quickFoods } from "./utils/search";
 import { getLanguage, setLanguage, t, tn } from "./i18n/index";
 import { Finding, analyzeArrangement } from "./utils/arrange";
 
@@ -636,14 +637,27 @@ export class WineCellarCard extends LitElement {
     return { type: "custom:wine-cellar-card" };
   }
 
+  @state() private _today = localDay();
+  private _dayTimer?: number;
+  private _syncDay = () => {
+    window.clearTimeout(this._dayTimer);
+    const now = new Date();
+    this._today = localDay(now);
+    this._dayTimer = window.setTimeout(this._syncDay, untilTomorrow(now));
+  };
+
   connectedCallback() {
     super.connectedCallback();
+    this._syncDay();
+    document.addEventListener("visibilitychange", this._syncDay);
     this._loadData();
     this._subscribeToUpdates();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.clearTimeout(this._dayTimer);
+    document.removeEventListener("visibilitychange", this._syncDay);
     // Invalidates any subscription still being set up.
     this._connectionGeneration++;
     this._unsubscribe?.();
@@ -2225,13 +2239,12 @@ export class WineCellarCard extends LitElement {
     const title = this._config?.title || "Cork Dork";
     const filteredWines = this._getFilteredWines();
     const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-    const year = new Date().getFullYear();
     const food = canFilter ? this._foodFilter : "";
     const drink = canFilter ? this._drinkFilter : null;
     const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
-    const groups = groupRackWines(paired, year);
+    const groups = groupRackWines(paired, this._today);
     const matches = drink ? groups[drink] : food ? paired : null;
-    const facets = foodFacets(drink ? groupRackWines(filteredWines, year)[drink] : filteredWines);
+    const facets = foodFacets(drink ? groupRackWines(filteredWines, this._today)[drink] : filteredWines);
     if (food && !facets.has(food)) {
       // Keep the active category visible even when a second filter removes its last match.
       const label = foodFacets(this._wines).get(food)?.label ?? food;
@@ -2490,6 +2503,7 @@ export class WineCellarCard extends LitElement {
               .map((wine) => html`
                 <button class="tab" @click=${() => this._openMatch(wine)}>
                   ${this._getDepthLabel(wine.depth || 0)} · ${wine.name} ${wine.vintage || ""}
+                  ${renderPeak(wine, this._today)}
                 </button>
               `)}
             <button class="tab active" @click=${() => { this._matchIds = []; }}>${t("common.close")}</button>
@@ -2560,7 +2574,7 @@ export class WineCellarCard extends LitElement {
                 ${this._activeTab === "all"
                   ? this._cabinets.map(
                       (cab) => html`
-                        <cabinet-grid
+                        <cabinet-grid .today=${this._today}
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
                           .filtered=${!!matches}
@@ -2583,7 +2597,7 @@ export class WineCellarCard extends LitElement {
                       .filter((c) => c.id === this._activeTab)
                       .map(
                         (cab) => html`
-                          <cabinet-grid
+                          <cabinet-grid .today=${this._today}
                             .cabinet=${cab}
                             .filtered=${!!matches}
                             .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
@@ -2626,7 +2640,7 @@ export class WineCellarCard extends LitElement {
                                 ? html`<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                                 : html`<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                               <div class="wine-list-info">
-                                <div class="wine-list-name">${wine.name}</div>
+                                <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                 <div class="wine-list-meta">
                                   ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                                   ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2724,7 +2738,7 @@ export class WineCellarCard extends LitElement {
                           ? html`<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                           : html`<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                         <div class="wine-list-info">
-                          <div class="wine-list-name">${wine.name}</div>
+                          <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                           <div class="wine-list-meta">
                             ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                             ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2789,7 +2803,7 @@ export class WineCellarCard extends LitElement {
                                 }"
                               ></div>`}
                           <div class="wine-list-info">
-                            <div class="wine-list-name">${wine.name}</div>
+                            <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                             <div class="wine-list-meta">
                               ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                               ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2930,7 +2944,7 @@ export class WineCellarCard extends LitElement {
         ` : nothing}
 
         <!-- Wine Detail Dialog -->
-        <wine-detail-dialog
+        <wine-detail-dialog .today=${this._today}
           .wine=${this._selectedWine}
           .hass=${this.hass}
           .cabinets=${this._cabinets}
@@ -3091,7 +3105,7 @@ export class WineCellarCard extends LitElement {
                                   ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3210,7 +3224,7 @@ export class WineCellarCard extends LitElement {
                                         ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                       </div>
                                       <div class="depth-slot-info">
-                                        <div class="depth-slot-name">${wine.name}</div>
+                                        <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                         <div class="depth-slot-meta">
                                           ${wine.vintage || t("card.nv")}
                                           ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3282,7 +3296,7 @@ export class WineCellarCard extends LitElement {
                                               ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                             </div>
                                             <div class="depth-slot-info">
-                                              <div class="depth-slot-name">${wine.name}</div>
+                                              <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                               <div class="depth-slot-meta">
                                                 ${wine.vintage || t("card.nv")}
                                                 ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3375,7 +3389,7 @@ export class WineCellarCard extends LitElement {
                                   ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? html` · ★${wine.rating}` : nothing}

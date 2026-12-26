@@ -1682,8 +1682,12 @@ var search$4 = {
     food: "Food pairings",
     more_food: "More foods",
     clear_food: "Clear food filter",
-    peak: "Peak this year",
-    peak_range: "Estimated peak",
+    peak: "At peak now",
+    peak_range: "Best drinking period",
+    optimal_from: "From",
+    optimal_until: "Through",
+    peak_help: "Clear both dates to remove the period.",
+    peak_error: "Enter both dates with the end on or after the start.",
     dishes: "Suggested dishes",
     placeholder: "Search wines...",
     clear: "Clear search",
@@ -2639,8 +2643,12 @@ var search$3 = {
     food: "Spijscombinaties",
     more_food: "Meer gerechten",
     clear_food: "Alle gerechten",
-    peak: "Dit jaar op zijn best",
-    peak_range: "Geschatte piek",
+    peak: "Nu op zijn best",
+    peak_range: "Beste drinkperiode",
+    optimal_from: "Van",
+    optimal_until: "Tot en met",
+    peak_help: "Wis beide datums om de periode te verwijderen.",
+    peak_error: "Vul beide datums in. De einddatum mag niet voor de begindatum liggen.",
     dishes: "Aanbevolen gerechten",
     placeholder: "Wijnen zoeken...",
     clear: "Zoekopdracht wissen",
@@ -3583,8 +3591,12 @@ var search$2 = {
     food: "Accords mets et vins",
     more_food: "Autres mets",
     clear_food: "Tous les mets",
-    peak: "À son apogée cette année",
-    peak_range: "Apogée estimée",
+    peak: "À son apogée",
+    peak_range: "Période de dégustation optimale",
+    optimal_from: "Du",
+    optimal_until: "Au inclus",
+    peak_help: "Effacez les deux dates pour retirer la période.",
+    peak_error: "Indiquez les deux dates dans l’ordre chronologique.",
     dishes: "Plats suggérés",
     placeholder: "Rechercher des vins...",
     clear: "Effacer la recherche",
@@ -4527,8 +4539,12 @@ var search$1 = {
     food: "Speisen",
     more_food: "Weitere Speisen",
     clear_food: "Alle Speisen",
-    peak: "Dieses Jahr optimal",
-    peak_range: "Geschätzte beste Trinkzeit",
+    peak: "Jetzt optimal",
+    peak_range: "Beste Trinkzeit",
+    optimal_from: "Von",
+    optimal_until: "Bis einschliesslich",
+    peak_help: "Beide Daten leeren, um den Zeitraum zu entfernen.",
+    peak_error: "Beide Daten eingeben. Das Ende darf nicht vor dem Beginn liegen.",
     dishes: "Passende Gerichte",
     placeholder: "Weine suchen...",
     clear: "Suche löschen",
@@ -5471,8 +5487,12 @@ var search = {
     food: "Madparring",
     more_food: "Flere retter",
     clear_food: "Alle retter",
-    peak: "Bedst i år",
-    peak_range: "Anslået højdepunkt",
+    peak: "Bedst nu",
+    peak_range: "Bedste drikkeperiode",
+    optimal_from: "Fra",
+    optimal_until: "Til og med",
+    peak_help: "Ryd begge datoer for at fjerne perioden.",
+    peak_error: "Angiv begge datoer. Slutdatoen må ikke ligge før startdatoen.",
     dishes: "Foreslåede retter",
     placeholder: "Søg i vine...",
     clear: "Ryd søgning",
@@ -5872,7 +5892,32 @@ function foodFacets(wines) {
     }
     return facets;
 }
-function groupRackWines(wines, year) {
+// ISO calendar dates use the local day, including both boundaries. Parsing a
+// bare YYYY-MM-DD as an instant would shift it a day in some time zones.
+function localDay(now = new Date()) {
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")].join("-");
+}
+function untilTomorrow(now) {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    return next.getTime() - now.getTime();
+}
+function validDay(value) {
+    return typeof value === "string" && /^[12]\d{3}-\d{2}-\d{2}$/.test(value)
+        && localDay(new Date(value + "T12:00:00")) === value;
+}
+function validPeak(wine) {
+    const { optimal_from: from, optimal_until: until } = wine;
+    return (!from && !until) || (validDay(from) && validDay(until) && from <= until);
+}
+function peakPeriod(wine, today) {
+    const { optimal_from: from, optimal_until: until } = wine;
+    if (wine.type === "spirit" || !from || !until || !validPeak(wine))
+        return null;
+    return { from, until, active: from <= today && today <= until };
+}
+function groupRackWines(wines, today) {
+    const year = Number(today.slice(0, 4));
     const groups = {
         drink: [], hold: [], overdue: [], current: [], peak: [],
     };
@@ -5883,9 +5928,7 @@ function groupRackWines(wines, year) {
             groups.hold.push(wine);
         if (wine.disposition === "P")
             groups.overdue.push(wine);
-        if (wine.type !== "spirit" && wine.optimal_from && wine.optimal_until &&
-            wine.optimal_from <= year + "-12-31" && wine.optimal_until >= year + "-01-01" &&
-            wine.optimal_from <= wine.optimal_until)
+        if (peakPeriod(wine, today)?.active)
             groups.peak.push(wine);
         if (drinkByYear(wine) === year)
             groups.current.push(wine);
@@ -5924,6 +5967,49 @@ function collectFacet(wines, pick) {
         }
     }
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+function renderPeak(wine, today) {
+    const peak = peakPeriod(wine, today);
+    if (!peak)
+        return A;
+    const format = (day) => new Date(day + "T12:00:00").toLocaleDateString(getLanguage());
+    return b `<small class="peak-period" style="display:block;white-space:normal">
+    <strong>${peak.active ? "★ " + t("search.peak") : t("search.peak_range")}</strong>
+    · ${format(peak.from)} – ${format(peak.until)}
+  </small>`;
+}
+function renderPeakEditor(wine, update) {
+    if (wine.type === "spirit")
+        return A;
+    return b `
+    <fieldset style="min-width:0;border:1px solid var(--wc-border);border-radius:10px;margin:12px 0">
+      <legend>${t("search.peak_range")}</legend>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px">
+        ${["optimal_from", "optimal_until"].map((key) => b `
+          <div class="form-group" style="min-width:0">
+            <label>${t(`search.${key}`)}
+              <input type="date" min="1000-01-01" max="2999-12-31" style="min-width:0;box-sizing:border-box;width:100%"
+                .value=${wine[key] === "invalid" ? E : wine[key] || ""}
+                @input=${(event) => {
+        const input = event.target;
+        update(key, input.validity.badInput ? "invalid" : input.value || null);
+    }} />
+            </label>
+          </div>
+        `)}
+      </div>
+      <small role="status">${t(validPeak(wine) ? "search.peak_help" : "search.peak_error")}</small>
+    </fieldset>
+  `;
+}
+function renderSuggestions(wine) {
+    return b `
+    ${Array.isArray(wine.suggested_dishes) && wine.suggested_dishes.length ? b `
+      <strong>${t("search.dishes")}</strong>
+      <ul>${wine.suggested_dishes.map((dish) => b `<li>${dish}</li>`)}</ul>
+    ` : A}
+  `;
 }
 
 // A bin's real capacity: for a box row the sum of its boxes, otherwise the
@@ -6804,6 +6890,7 @@ ArrangementDialog = __decorate([
 let CabinetGrid = class CabinetGrid extends i {
     constructor() {
         super(...arguments);
+        this.today = localDay();
         this.filtered = false;
         this.wines = [];
         // Set briefly by "locate" so the bottle is marked on the rack drawing too,
@@ -7069,6 +7156,7 @@ let CabinetGrid = class CabinetGrid extends i {
               @touchmove=${() => this._onTouchMove()}
               title="${wine.name} (${wine.vintage || t("grid.nv")})"
             >
+              ${this._peakStar([wine])}
               ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
               ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
             </div>
@@ -7090,6 +7178,7 @@ let CabinetGrid = class CabinetGrid extends i {
             return {
                 size: boxSize,
                 start,
+                wines: boxWines,
                 wineCount: boxWines.length,
                 hasHighlight: !!this.highlightWineId && boxWines.some((w) => w.id === this.highlightWineId),
                 hasRemoval: this.removalHighlightIds.length > 0 &&
@@ -7107,6 +7196,7 @@ let CabinetGrid = class CabinetGrid extends i {
           ${boxSegments.map((seg) => b `
             <div class="zone-box-item ${seg.wineCount > 0 ? "has-wine" : ""} ${seg.hasHighlight ? "locate-highlight" : ""} ${seg.hasRemoval ? "removal-highlight" : ""}">
               <div class="zone-box-shape">
+                ${this._peakStar(seg.wines)}
                 <div class="box-lid"></div>
                 <div class="box-body"><span class="box-count">${seg.wineCount}/${seg.size}</span></div>
               </div>
@@ -7116,6 +7206,11 @@ let CabinetGrid = class CabinetGrid extends i {
         </div>
       </div>
     `;
+    }
+    _peakStar(wines) {
+        return wines.some((wine) => peakPeriod(wine, this.today)?.active)
+            ? b `<span class="peak-star" role="img" aria-label=${t("search.peak")} title=${t("search.peak")}>★</span>`
+            : A;
     }
     _renderGridRow(row, width) {
         const cabinetDepth = this.cabinet.depth || 1;
@@ -7162,6 +7257,7 @@ let CabinetGrid = class CabinetGrid extends i {
               ${frontWine
                 ? b `
                     ${frontWine.image_url ? b `<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : A}
+                    ${this._peakStar(wines)}
                     <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
                     ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
                     ${ratingDisplay ? b `<span class="rating-badge">★${ratingDisplay}</span>` : A}
@@ -7233,6 +7329,7 @@ let CabinetGrid = class CabinetGrid extends i {
         ${frontWine
             ? b `
               ${frontWine.image_url ? b `<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : A}
+              ${this._peakStar(wines)}
               <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
               ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
               ${ratingDisplay ? b `<span class="rating-badge">★${ratingDisplay}</span>` : A}
@@ -7310,6 +7407,7 @@ let CabinetGrid = class CabinetGrid extends i {
                       @dragend=${(e) => this._onDragEnd(e)}
                       title="${wine.name}"
                     >
+                      ${this._peakStar([wine])}
                       ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
                     </div>
                   `)}
@@ -7584,6 +7682,24 @@ CabinetGrid.styles = [
       .cell.filled:hover .rating-badge {
         display: block;
       }
+
+      .peak-star {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 4;
+        background: #382910;
+        color: #ffd45c;
+        border-radius: 50%;
+        font-size: 11px;
+        line-height: 1.25;
+        width: 1.25em;
+        text-align: center;
+        pointer-events: none;
+      }
+
+      .zone-box-shape { position: relative; }
+      .cell .peak-star { font-size: clamp(8px, 22cqi, 15px); }
 
       .cell .depth-badge {
         position: absolute;
@@ -7886,6 +8002,9 @@ __decorate([
     n({ attribute: false })
 ], CabinetGrid.prototype, "cabinet", void 0);
 __decorate([
+    n({ type: String })
+], CabinetGrid.prototype, "today", void 0);
+__decorate([
     n({ type: Boolean, reflect: true })
 ], CabinetGrid.prototype, "filtered", void 0);
 __decorate([
@@ -7903,18 +8022,6 @@ __decorate([
 CabinetGrid = __decorate([
     t$1("cabinet-grid")
 ], CabinetGrid);
-
-function renderSuggestions(wine) {
-    return b `
-    ${wine.type !== "spirit" && wine.optimal_from && wine.optimal_until ? b `
-      <p><strong>${t("search.peak_range")}</strong> · ${wine.optimal_from} – ${wine.optimal_until}</p>
-    ` : A}
-    ${Array.isArray(wine.suggested_dishes) && wine.suggested_dishes.length ? b `
-      <strong>${t("search.dishes")}</strong>
-      <ul>${wine.suggested_dishes.map((dish) => b `<li>${dish}</li>`)}</ul>
-    ` : A}
-  `;
-}
 
 /** Resize a base64 JPEG (no data: prefix) to a thumbnail data URL for storage.
  *  640px/0.78 keeps back-label text (small print, appellation info) legible
@@ -8429,6 +8536,7 @@ LabelCamera = __decorate([
 let WineDetailDialog = class WineDetailDialog extends i {
     constructor() {
         super(...arguments);
+        this.today = localDay();
         this.wine = null;
         this.cabinets = [];
         this.open = false;
@@ -8484,6 +8592,10 @@ let WineDetailDialog = class WineDetailDialog extends i {
             retail_price: this.wine.retail_price,
             purchase_date: this.wine.purchase_date || "",
             drink_by: this.wine.drink_by || "",
+            ...(this.mode === "cellar" ? {
+                optimal_from: this.wine.optimal_from,
+                optimal_until: this.wine.optimal_until,
+            } : {}),
             notes: this.wine.notes || "",
             alcohol: this.wine.alcohol || "",
         };
@@ -8511,9 +8623,21 @@ let WineDetailDialog = class WineDetailDialog extends i {
         const wineId = this.wine?.id ?? "";
         if (!this.wine || !this.hass)
             return;
+        if (this._editData.type !== "spirit" && !validPeak(this._editData))
+            return;
         this._saving = true;
         try {
             const updates = { ...this._editData };
+            if (this.mode === "cellar") {
+                if (updates.type === "spirit" && (this.wine.optimal_from || this.wine.optimal_until)) {
+                    updates.optimal_from = updates.optimal_until = null;
+                }
+                else if (updates.type === "spirit" ||
+                    (updates.optimal_from === this.wine.optimal_from && updates.optimal_until === this.wine.optimal_until)) {
+                    delete updates.optimal_from;
+                    delete updates.optimal_until;
+                }
+            }
             // Convert empty strings to null for numeric fields
             if (updates.vintage === "" || updates.vintage === null)
                 updates.vintage = null;
@@ -8934,6 +9058,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
           </div>
         </div>
 
+        ${this.mode === "cellar" ? renderPeakEditor(d, (key, value) => this._updateEditField(key, value)) : A}
         <div class="form-group">
           <label>${t("detail.field.notes")}</label>
           <textarea .value=${d.notes}
@@ -8943,7 +9068,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
 
       <div class="edit-actions">
         <button class="btn btn-outline" @click=${this._cancelEditingFields}>${t("common.cancel")}</button>
-        <button class="btn btn-primary" ?disabled=${this._saving} @click=${this._saveFields}>
+        <button class="btn btn-primary" ?disabled=${this._saving || (d.type !== "spirit" && !validPeak(d))} @click=${this._saveFields}>
           ${this._saving ? t("common.saving") : t("common.save")}
         </button>
       </div>
@@ -9137,6 +9262,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
                     `
                 : A}
 
+                ${renderPeak(wine, this.today)}
                 <!-- Description -->
                 ${wine.description
                 ? b `<div class="wine-description">${wine.description}</div>`
@@ -9583,6 +9709,13 @@ WineDetailDialog.styles = [
         color: #f5a623;
       }
 
+      .peak-period {
+        background: var(--wc-hover);
+        padding: 10px 20px;
+        color: var(--wc-text);
+        font-size: 0.95em;
+      }
+
       .drink-by-banner {
         display: flex;
         align-items: center;
@@ -9905,6 +10038,9 @@ WineDetailDialog.styles = [
       }
     `,
 ];
+__decorate([
+    n({ type: String })
+], WineDetailDialog.prototype, "today", void 0);
 __decorate([
     n({ attribute: false })
 ], WineDetailDialog.prototype, "wine", void 0);
@@ -10507,6 +10643,10 @@ let AddWineDialog = class AddWineDialog extends i {
     }
     _updateField(field, value) {
         this._wineData = { ...this._wineData, [field]: value };
+        if (field === "type" && value === "spirit") {
+            delete this._wineData.optimal_from;
+            delete this._wineData.optimal_until;
+        }
     }
     _zoneUsage(sr) {
         const cabinet = this.cabinets.find((c) => c.id === this._wineData.cabinet_id);
@@ -10567,6 +10707,8 @@ let AddWineDialog = class AddWineDialog extends i {
         this._quantity = Math.max(1, Math.min(max, Math.round(value) || 1));
     }
     async _addWine() {
+        if (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))
+            return;
         this._loading = true;
         try {
             if (this.buyListMode) {
@@ -10955,6 +11097,7 @@ let AddWineDialog = class AddWineDialog extends i {
         ${this._wineData.food_pairings ? b `
           <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
         ` : A}
+        ${this.buyListMode ? A : renderPeakEditor(this._wineData, (key, value) => this._updateField(key, value))}
         ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
@@ -10993,7 +11136,7 @@ let AddWineDialog = class AddWineDialog extends i {
         <button
           class="btn btn-primary"
           @click=${() => this._goToStep(this.buyListMode ? "confirm" : "location")}
-          ?disabled=${!this._wineData.name}
+          ?disabled=${!this._wineData.name || (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))}
         >
           ${t("common.next")} →
         </button>
@@ -17424,6 +17567,13 @@ let WineCellarCard = class WineCellarCard extends i {
         this._highlightWineId = null;
         this._confirmZoneSort = false;
         this._zoneSorting = false;
+        this._today = localDay();
+        this._syncDay = () => {
+            window.clearTimeout(this._dayTimer);
+            const now = new Date();
+            this._today = localDay(now);
+            this._dayTimer = window.setTimeout(this._syncDay, untilTomorrow(now));
+        };
     }
     // The language is set before every render, from the card's `language`
     // option or the HA user's language, so every child renders in it too.
@@ -17477,11 +17627,15 @@ let WineCellarCard = class WineCellarCard extends i {
     }
     connectedCallback() {
         super.connectedCallback();
+        this._syncDay();
+        document.addEventListener("visibilitychange", this._syncDay);
         this._loadData();
         this._subscribeToUpdates();
     }
     disconnectedCallback() {
         super.disconnectedCallback();
+        window.clearTimeout(this._dayTimer);
+        document.removeEventListener("visibilitychange", this._syncDay);
         // Invalidates any subscription still being set up.
         this._connectionGeneration++;
         this._unsubscribe?.();
@@ -18988,13 +19142,12 @@ let WineCellarCard = class WineCellarCard extends i {
         const title = this._config?.title || "Cork Dork";
         const filteredWines = this._getFilteredWines();
         const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-        const year = new Date().getFullYear();
         const food = canFilter ? this._foodFilter : "";
         const drink = canFilter ? this._drinkFilter : null;
         const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
-        const groups = groupRackWines(paired, year);
+        const groups = groupRackWines(paired, this._today);
         const matches = drink ? groups[drink] : food ? paired : null;
-        const facets = foodFacets(drink ? groupRackWines(filteredWines, year)[drink] : filteredWines);
+        const facets = foodFacets(drink ? groupRackWines(filteredWines, this._today)[drink] : filteredWines);
         if (food && !facets.has(food)) {
             // Keep the active category visible even when a second filter removes its last match.
             const label = foodFacets(this._wines).get(food)?.label ?? food;
@@ -19250,6 +19403,7 @@ let WineCellarCard = class WineCellarCard extends i {
             .map((wine) => b `
                 <button class="tab" @click=${() => this._openMatch(wine)}>
                   ${this._getDepthLabel(wine.depth || 0)} · ${wine.name} ${wine.vintage || ""}
+                  ${renderPeak(wine, this._today)}
                 </button>
               `)}
             <button class="tab active" @click=${() => { this._matchIds = []; }}>${t("common.close")}</button>
@@ -19321,7 +19475,7 @@ let WineCellarCard = class WineCellarCard extends i {
               <div class="cabinets-row" @rack-matches=${this._onRackMatches} style=${this._cabinetColumnsStyle()}>
                 ${this._activeTab === "all"
                 ? this._cabinets.map((cab) => b `
-                        <cabinet-grid
+                        <cabinet-grid .today=${this._today}
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
                           .filtered=${!!matches}
@@ -19342,7 +19496,7 @@ let WineCellarCard = class WineCellarCard extends i {
                 : this._cabinets
                     .filter((c) => c.id === this._activeTab)
                     .map((cab) => b `
-                          <cabinet-grid
+                          <cabinet-grid .today=${this._today}
                             .cabinet=${cab}
                             .filtered=${!!matches}
                             .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
@@ -19384,7 +19538,7 @@ let WineCellarCard = class WineCellarCard extends i {
                         ? b `<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                         : b `<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                               <div class="wine-list-info">
-                                <div class="wine-list-name">${wine.name}</div>
+                                <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                 <div class="wine-list-meta">
                                   ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                                   ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19482,7 +19636,7 @@ let WineCellarCard = class WineCellarCard extends i {
                     ? b `<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                     : b `<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                         <div class="wine-list-info">
-                          <div class="wine-list-name">${wine.name}</div>
+                          <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                           <div class="wine-list-meta">
                             ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                             ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19540,7 +19694,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                         : "#DAA520"}"
                               ></div>`}
                           <div class="wine-list-info">
-                            <div class="wine-list-name">${wine.name}</div>
+                            <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                             <div class="wine-list-meta">
                               ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                               ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19677,7 +19831,7 @@ let WineCellarCard = class WineCellarCard extends i {
         ` : A}
 
         <!-- Wine Detail Dialog -->
-        <wine-detail-dialog
+        <wine-detail-dialog .today=${this._today}
           .wine=${this._selectedWine}
           .hass=${this.hass}
           .cabinets=${this._cabinets}
@@ -19838,7 +19992,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                   ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -19957,7 +20111,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                         ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                       </div>
                                       <div class="depth-slot-info">
-                                        <div class="depth-slot-name">${wine.name}</div>
+                                        <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                         <div class="depth-slot-meta">
                                           ${wine.vintage || t("card.nv")}
                                           ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -20029,7 +20183,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                               ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                             </div>
                                             <div class="depth-slot-info">
-                                              <div class="depth-slot-name">${wine.name}</div>
+                                              <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                               <div class="depth-slot-meta">
                                                 ${wine.vintage || t("card.nv")}
                                                 ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -20122,7 +20276,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                   ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -20825,6 +20979,9 @@ __decorate([
 __decorate([
     r()
 ], WineCellarCard.prototype, "_zoneSorting", void 0);
+__decorate([
+    r()
+], WineCellarCard.prototype, "_today", void 0);
 WineCellarCard = __decorate([
     t$1("wine-cellar-card")
 ], WineCellarCard);

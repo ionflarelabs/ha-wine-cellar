@@ -1,4 +1,5 @@
-import { renderSuggestions } from "./wine-suggestions";
+import { validPeak } from "../utils/search";
+import { renderPeakEditor, renderSuggestions } from "./wine-suggestions";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
@@ -851,6 +852,10 @@ export class AddWineDialog extends LitElement {
 
   private _updateField(field: string, value: any) {
     this._wineData = { ...this._wineData, [field]: value };
+    if (field === "type" && value === "spirit") {
+      delete this._wineData.optimal_from;
+      delete this._wineData.optimal_until;
+    }
   }
 
   private _zoneUsage(sr: StorageRow) {
@@ -918,6 +923,7 @@ export class AddWineDialog extends LitElement {
   }
 
   private async _addWine() {
+    if (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData)) return;
     this._loading = true;
     try {
       if (this.buyListMode) {
@@ -1335,6 +1341,7 @@ export class AddWineDialog extends LitElement {
         ${this._wineData.food_pairings ? html`
           <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
         ` : nothing}
+        ${this.buyListMode ? nothing : renderPeakEditor(this._wineData, (key, value) => this._updateField(key, value))}
         ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
@@ -1375,7 +1382,7 @@ export class AddWineDialog extends LitElement {
         <button
           class="btn btn-primary"
           @click=${() => this._goToStep(this.buyListMode ? "confirm" : "location")}
-          ?disabled=${!this._wineData.name}
+          ?disabled=${!this._wineData.name || (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))}
         >
           ${t("common.next")} →
         </button>
