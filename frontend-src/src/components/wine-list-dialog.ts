@@ -753,7 +753,7 @@ export class WineListDialog extends LitElement {
                   ? `\uD83C\uDF7D\uFE0F ${this._restaurantName}`
                   : `\uD83C\uDF7D\uFE0F ${t("wineList.title_results")}`}
             </span>
-            <button class="close-btn" @click=${this._close}>\u2715</button>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>\u2715</button>
           </div>
 
           ${this._phase === "capture"

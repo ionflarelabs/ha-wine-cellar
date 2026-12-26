@@ -2044,7 +2044,7 @@ export class InventoryDialog extends LitElement {
           <!-- Header -->
           <div class="inv-header">
             <span class="inv-header-title">📦 ${t("inventory.title")}</span>
-            <button class="inv-close" @click=${this._close}>✕</button>
+            <button class="inv-close" aria-label=${t("common.close")} @click=${this._close}>✕</button>
           </div>
 
           <!-- Inventory / History Toggle -->

@@ -1186,7 +1186,10 @@ export class RackSettingsDialog extends LitElement {
     return html`
       <div class="dialog-overlay" @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
-          <div class="dialog-header">${titles[this._mode]}</div>
+          <div class="dialog-header">
+            <span>${titles[this._mode]}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>✕</button>
+          </div>
           ${this._mode === "list" ? this._renderList() : nothing}
           ${this._mode === "add" || this._mode === "edit"
             ? this._renderForm()

@@ -142,7 +142,10 @@ title: Cork Dork
 Racks can be up to 50 × 50 slots; a rack wider than its column scrolls
 sideways. To control how racks line up, set **Position on the card** in a
 rack's settings (*Automatic*, *Start on a new line*, or *Full width*), and
-optionally fix the number of racks per line with `cabinets_per_row`.
+optionally fix the number of racks per line on tablets and desktops with
+`cabinets_per_row`. On phones, two racks of one or two columns can sit side by
+side. Wider racks, racks with storage bins or bottom zones, and racks set to
+*Full width* keep their own row.
 
 ### AI Features (Optional)
 
