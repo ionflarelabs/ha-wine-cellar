@@ -250,12 +250,65 @@ export const sharedStyles = css`
     to { transform: translateY(0); opacity: 1; }
   }
 
+  .dialog-header .close-btn {
+    background: none;
+    border: none;
+    font-size: 1.2em;
+    cursor: pointer;
+    display: none;
+  }
+
+  /* Reserve space on the overlay so a tall, scrolling dialog can never
+     put its controls behind the status bar or home indicator. */
+  @media (max-width: 599px), (pointer: coarse) {
+    .dialog-overlay {
+      box-sizing: border-box;
+      padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+      padding-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+      padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+      padding-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    }
+
+    .dialog-overlay > .dialog {
+      box-sizing: border-box;
+      max-height: min(100%, 85vh);
+    }
+
+    .dialog > :is(.dialog-header, .dialog-top-bar, .inv-header, .header) {
+      display: flex;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      background: var(--wc-bg);
+      overflow-wrap: anywhere;
+    }
+
+    .dialog .dialog-header {
+      justify-content: space-between;
+      gap: 8px;
+      padding-block: 6px;
+    }
+
+    .dialog button:is(.close-btn, .inv-close), .depth-panel-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 48px;
+      min-height: 48px;
+      flex-shrink: 0;
+      color: var(--wc-text);
+      touch-action: manipulation;
+    }
+  }
+
   /* Phone: full-screen dialogs, compact forms */
   @media (max-width: 599px) {
-    .dialog {
+    .dialog-overlay > .dialog {
+      max-height: 100%;
       width: 100%;
       max-width: 100%;
-      max-height: 100vh;
       border-radius: 12px 12px 0 0;
       margin-top: auto;
     }
@@ -457,12 +510,6 @@ export const sharedStyles = css`
       padding-top: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
       padding-right: calc(16px + env(safe-area-inset-right, 0px));
       padding-left: calc(16px + env(safe-area-inset-left, 0px));
-    }
-
-    .depth-panel-close {
-      min-width: 48px;
-      min-height: 48px;
-      flex-shrink: 0;
     }
 
     .depth-panel-slots {

@@ -231,7 +231,10 @@ export class ArrangementDialog extends LitElement {
     return html`
       <div class="dialog-overlay" @click=${() => this.dispatchEvent(new CustomEvent("close"))}>
         <div class="dialog" style="max-width:620px" @click=${(e: Event) => e.stopPropagation()}>
-          <div class="dialog-header">${t("arrange.title")}</div>
+          <div class="dialog-header">
+            <span>${t("arrange.title")}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${() => this.dispatchEvent(new CustomEvent("close"))}>✕</button>
+          </div>
 
           <div class="dialog-body">
             ${findings.length === 0

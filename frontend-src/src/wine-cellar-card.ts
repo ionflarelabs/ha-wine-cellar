@@ -2976,7 +2976,7 @@ export class WineCellarCard extends LitElement {
                       ${t("card.depth_panel.deep", { count: this._depthPanelWines.length, max: this._depthPanelMaxDepth })}
                     </span>
                   </span>
-                  <button class="depth-panel-close" @click=${this._closeDepthPanel}>✕</button>
+                  <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeDepthPanel}>✕</button>
                 </div>
                 <div class="depth-panel-slots">
                   ${Array.from({ length: this._depthPanelMaxDepth }, (_, i) => {
@@ -3051,7 +3051,7 @@ export class WineCellarCard extends LitElement {
                           ${this._zoneSorting ? t("card.zone_panel.sorting") : `↕ ${t("card.zone_panel.sort_by_date")}`}
                         </button>`
                       : nothing}
-                    <button class="depth-panel-close" @click=${this._closeZonePanel}>✕</button>
+                    <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeZonePanel}>✕</button>
                   </span>
                 </div>
                 ${this._confirmZoneSort
@@ -3241,7 +3241,7 @@ export class WineCellarCard extends LitElement {
                       ${t("card.rack_panel.bottles", { count: this._rackPanelWines.length, total: this._getRackSlots().length })}
                     </span>
                   </span>
-                  <button class="depth-panel-close" @click=${this._closeRackPanel}>✕</button>
+                  <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeRackPanel}>✕</button>
                 </div>
                 <div class="depth-panel-slots">
                   ${this._getRackSlots().map(({ row, col }, slotIdx) => {

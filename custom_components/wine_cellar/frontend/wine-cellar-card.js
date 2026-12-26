@@ -322,12 +322,65 @@ const sharedStyles = i$3 `
     to { transform: translateY(0); opacity: 1; }
   }
 
+  .dialog-header .close-btn {
+    background: none;
+    border: none;
+    font-size: 1.2em;
+    cursor: pointer;
+    display: none;
+  }
+
+  /* Reserve space on the overlay so a tall, scrolling dialog can never
+     put its controls behind the status bar or home indicator. */
+  @media (max-width: 599px), (pointer: coarse) {
+    .dialog-overlay {
+      box-sizing: border-box;
+      padding-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+      padding-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+      padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+      padding-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+    }
+
+    .dialog-overlay > .dialog {
+      box-sizing: border-box;
+      max-height: min(100%, 85vh);
+    }
+
+    .dialog > :is(.dialog-header, .dialog-top-bar, .inv-header, .header) {
+      display: flex;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      left: 0;
+      z-index: 5;
+      background: var(--wc-bg);
+      overflow-wrap: anywhere;
+    }
+
+    .dialog .dialog-header {
+      justify-content: space-between;
+      gap: 8px;
+      padding-block: 6px;
+    }
+
+    .dialog button:is(.close-btn, .inv-close), .depth-panel-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 48px;
+      min-height: 48px;
+      flex-shrink: 0;
+      color: var(--wc-text);
+      touch-action: manipulation;
+    }
+  }
+
   /* Phone: full-screen dialogs, compact forms */
   @media (max-width: 599px) {
-    .dialog {
+    .dialog-overlay > .dialog {
+      max-height: 100%;
       width: 100%;
       max-width: 100%;
-      max-height: 100vh;
       border-radius: 12px 12px 0 0;
       margin-top: auto;
     }
@@ -529,12 +582,6 @@ const sharedStyles = i$3 `
       padding-top: calc(16px + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)));
       padding-right: calc(16px + env(safe-area-inset-right, 0px));
       padding-left: calc(16px + env(safe-area-inset-left, 0px));
-    }
-
-    .depth-panel-close {
-      min-width: 48px;
-      min-height: 48px;
-      flex-shrink: 0;
     }
 
     .depth-panel-slots {
@@ -6536,7 +6583,10 @@ let ArrangementDialog = class ArrangementDialog extends i {
         return b `
       <div class="dialog-overlay" @click=${() => this.dispatchEvent(new CustomEvent("close"))}>
         <div class="dialog" style="max-width:620px" @click=${(e) => e.stopPropagation()}>
-          <div class="dialog-header">${t("arrange.title")}</div>
+          <div class="dialog-header">
+            <span>${t("arrange.title")}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${() => this.dispatchEvent(new CustomEvent("close"))}>✕</button>
+          </div>
 
           <div class="dialog-body">
             ${findings.length === 0
@@ -8803,7 +8853,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
             ${this.mode !== "winelist"
             ? b `<button class="icon-btn" title=${t("common.edit")} @click=${this._startEditingFields}>✏️</button>`
             : A}
-            <button class="icon-btn close-btn" title=${t("common.close")} @click=${this._close}>✕</button>
+            <button class="icon-btn close-btn" aria-label=${t("common.close")} title=${t("common.close")} @click=${this._close}>✕</button>
           </div>
           <div class="wine-header">
             <div class="wine-image-col">
@@ -8891,7 +8941,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
             : A}
               ${this.mode !== "winelist"
             ? b `
-                    <div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:0.9em">
+                    <div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:0.9em;flex-wrap:wrap">
                       <span style="font-size:0.8em;color:var(--wc-text-secondary)">${t("detail.my_rating")}</span>
                       <star-rating
                         .value=${this._userRating}
@@ -9731,6 +9781,9 @@ WineDetailDialog.styles = [
       }
 
       @media (max-width: 599px) {
+        .wine-title {
+          overflow-wrap: anywhere;
+        }
         .tasting-grid {
           grid-template-columns: 1fr;
         }
@@ -11158,7 +11211,10 @@ let AddWineDialog = class AddWineDialog extends i {
         return b `
       <div class="dialog-overlay" @click=${this._close}>
         <div class="dialog" @click=${(e) => e.stopPropagation()}>
-          <div class="dialog-header">${this.buyListMode ? t("addWine.title_buy_list") : t("addWine.title")}</div>
+          <div class="dialog-header">
+            <span>${this.buyListMode ? t("addWine.title_buy_list") : t("addWine.title")}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>✕</button>
+          </div>
           ${this._renderStepIndicator()}
           ${this._step === "scan" ? this._renderScanStep() : A}
           ${this._step === "details" ? this._renderDetailsStep() : A}
@@ -12680,7 +12736,10 @@ let RackSettingsDialog = RackSettingsDialog_1 = class RackSettingsDialog extends
         return b `
       <div class="dialog-overlay" @click=${this._close}>
         <div class="dialog" @click=${(e) => e.stopPropagation()}>
-          <div class="dialog-header">${titles[this._mode]}</div>
+          <div class="dialog-header">
+            <span>${titles[this._mode]}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>✕</button>
+          </div>
           ${this._mode === "list" ? this._renderList() : A}
           ${this._mode === "add" || this._mode === "edit"
             ? this._renderForm()
@@ -13552,7 +13611,7 @@ let WineListDialog = class WineListDialog extends i {
                 ? `\uD83C\uDF7D\uFE0F ${this._restaurantName}`
                 : `\uD83C\uDF7D\uFE0F ${t("wineList.title_results")}`}
             </span>
-            <button class="close-btn" @click=${this._close}>\u2715</button>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>\u2715</button>
           </div>
 
           ${this._phase === "capture"
@@ -15731,7 +15790,7 @@ let InventoryDialog = class InventoryDialog extends i {
           <!-- Header -->
           <div class="inv-header">
             <span class="inv-header-title">📦 ${t("inventory.title")}</span>
-            <button class="inv-close" @click=${this._close}>✕</button>
+            <button class="inv-close" aria-label=${t("common.close")} @click=${this._close}>✕</button>
           </div>
 
           <!-- Inventory / History Toggle -->
@@ -16965,7 +17024,7 @@ let VivinoAiSettingsDialog = class VivinoAiSettingsDialog extends i {
         <div class="dialog" style="max-width:420px;padding:20px 24px" @click=${(e) => e.stopPropagation()}>
           <div class="dialog-top-bar" style="justify-content:space-between;padding:0 0 8px">
             <span style="font-weight:600;color:var(--wc-text)">${t("settings.title")}</span>
-            <button class="icon-btn close-btn" title=${t("common.close")} @click=${this._close}>✕</button>
+            <button class="icon-btn close-btn" aria-label=${t("common.close")} title=${t("common.close")} @click=${this._close}>✕</button>
           </div>
 
           <div class="settings-row">
@@ -19560,7 +19619,7 @@ let WineCellarCard = class WineCellarCard extends i {
                       ${t("card.depth_panel.deep", { count: this._depthPanelWines.length, max: this._depthPanelMaxDepth })}
                     </span>
                   </span>
-                  <button class="depth-panel-close" @click=${this._closeDepthPanel}>✕</button>
+                  <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeDepthPanel}>✕</button>
                 </div>
                 <div class="depth-panel-slots">
                   ${Array.from({ length: this._depthPanelMaxDepth }, (_, i) => {
@@ -19635,7 +19694,7 @@ let WineCellarCard = class WineCellarCard extends i {
                           ${this._zoneSorting ? t("card.zone_panel.sorting") : `↕ ${t("card.zone_panel.sort_by_date")}`}
                         </button>`
                 : A}
-                    <button class="depth-panel-close" @click=${this._closeZonePanel}>✕</button>
+                    <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeZonePanel}>✕</button>
                   </span>
                 </div>
                 ${this._confirmZoneSort
@@ -19825,7 +19884,7 @@ let WineCellarCard = class WineCellarCard extends i {
                       ${t("card.rack_panel.bottles", { count: this._rackPanelWines.length, total: this._getRackSlots().length })}
                     </span>
                   </span>
-                  <button class="depth-panel-close" @click=${this._closeRackPanel}>✕</button>
+                  <button class="depth-panel-close" aria-label=${t("common.close")} @click=${this._closeRackPanel}>✕</button>
                 </div>
                 <div class="depth-panel-slots">
                   ${this._getRackSlots().map(({ row, col }, slotIdx) => {

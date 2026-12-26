@@ -126,7 +126,7 @@ export class VivinoAiSettingsDialog extends LitElement {
         <div class="dialog" style="max-width:420px;padding:20px 24px" @click=${(e: Event) => e.stopPropagation()}>
           <div class="dialog-top-bar" style="justify-content:space-between;padding:0 0 8px">
             <span style="font-weight:600;color:var(--wc-text)">${t("settings.title")}</span>
-            <button class="icon-btn close-btn" title=${t("common.close")} @click=${this._close}>✕</button>
+            <button class="icon-btn close-btn" aria-label=${t("common.close")} title=${t("common.close")} @click=${this._close}>✕</button>
           </div>
 
           <div class="settings-row">

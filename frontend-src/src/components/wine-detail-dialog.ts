@@ -550,6 +550,9 @@ export class WineDetailDialog extends LitElement {
       }
 
       @media (max-width: 599px) {
+        .wine-title {
+          overflow-wrap: anywhere;
+        }
         .tasting-grid {
           grid-template-columns: 1fr;
         }
@@ -1075,7 +1078,7 @@ export class WineDetailDialog extends LitElement {
             ${this.mode !== "winelist"
               ? html`<button class="icon-btn" title=${t("common.edit")} @click=${this._startEditingFields}>✏️</button>`
               : nothing}
-            <button class="icon-btn close-btn" title=${t("common.close")} @click=${this._close}>✕</button>
+            <button class="icon-btn close-btn" aria-label=${t("common.close")} title=${t("common.close")} @click=${this._close}>✕</button>
           </div>
           <div class="wine-header">
             <div class="wine-image-col">
@@ -1167,7 +1170,7 @@ export class WineDetailDialog extends LitElement {
                 : nothing}
               ${this.mode !== "winelist"
                 ? html`
-                    <div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:0.9em">
+                    <div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:0.9em;flex-wrap:wrap">
                       <span style="font-size:0.8em;color:var(--wc-text-secondary)">${t("detail.my_rating")}</span>
                       <star-rating
                         .value=${this._userRating}

@@ -1720,7 +1720,10 @@ export class AddWineDialog extends LitElement {
     return html`
       <div class="dialog-overlay" @click=${this._close}>
         <div class="dialog" @click=${(e: Event) => e.stopPropagation()}>
-          <div class="dialog-header">${this.buyListMode ? t("addWine.title_buy_list") : t("addWine.title")}</div>
+          <div class="dialog-header">
+            <span>${this.buyListMode ? t("addWine.title_buy_list") : t("addWine.title")}</span>
+            <button class="close-btn" aria-label=${t("common.close")} @click=${this._close}>✕</button>
+          </div>
           ${this._renderStepIndicator()}
           ${this._step === "scan" ? this._renderScanStep() : nothing}
           ${this._step === "details" ? this._renderDetailsStep() : nothing}
