@@ -1,12 +1,14 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Cabinet, Wine, StorageRow, WINE_TYPE_COLORS, WineType, rowWidth } from "../models";
+import { rackDisposition } from "../utils/search";
 import { sharedStyles } from "../styles";
 import { t } from "../i18n/index";
 
 @customElement("cabinet-grid")
 export class CabinetGrid extends LitElement {
   @property({ attribute: false }) cabinet!: Cabinet;
+  @property({ type: Boolean, reflect: true }) filtered = false;
   @property({ attribute: false }) wines: Wine[] = [];
   // Set briefly by "locate" so the bottle is marked on the rack drawing too,
   // not just in the side panel's slot list.
@@ -121,6 +123,11 @@ export class CabinetGrid extends LitElement {
         min-width: 18px;
         z-index: 1;
         container-type: inline-size;
+      }
+
+      :host([filtered]) .cell.empty {
+        opacity: 0.3;
+        pointer-events: none;
       }
 
       .cell.empty {
@@ -608,7 +615,17 @@ export class CabinetGrid extends LitElement {
       .sort((a, b) => (a.depth || 0) - (b.depth || 0));
   }
 
+  // Filtered cells omit occupants, so never offer placement or reordering.
+  private _showMatches(wines: Wine[]) {
+    if (wines.length) {
+      this.dispatchEvent(new CustomEvent("rack-matches", {
+        detail: wines, bubbles: true, composed: true,
+      }));
+    }
+  }
+
   private _onCellClick(row: number, col: number, wine?: Wine, wineCount = 0, cabinetDepth = 1, wines: Wine[] = []) {
+    if (this.filtered) return this._showMatches(wines);
     this.dispatchEvent(
       new CustomEvent("cell-click", {
         detail: {
@@ -627,6 +644,7 @@ export class CabinetGrid extends LitElement {
   }
 
   private _onZoneClick(wine?: Wine, zone = "bottom") {
+    if (this.filtered) return this._showMatches(wine ? [wine] : this.wines.filter((w) => w.zone === zone));
     this.dispatchEvent(
       new CustomEvent("zone-click", {
         detail: {
@@ -641,6 +659,7 @@ export class CabinetGrid extends LitElement {
   }
 
   private _onZoneContainerClick(zone: string, storageRow: StorageRow) {
+    if (this.filtered) return this._showMatches(this.wines.filter((w) => w.zone === zone));
     this.dispatchEvent(
       new CustomEvent("zone-container-click", {
         detail: {
@@ -672,6 +691,7 @@ export class CabinetGrid extends LitElement {
   private _longPressTimer: number | null = null;
 
   private _onTouchStart(wine: Wine) {
+    if (this.filtered) return;
     this._longPressTimer = window.setTimeout(() => {
       this._longPressTimer = null;
       this.dispatchEvent(new CustomEvent("wine-longpress", {
@@ -699,6 +719,7 @@ export class CabinetGrid extends LitElement {
   // --- Drag and drop ---
 
   private _onDragStart(e: DragEvent, wine: Wine, row?: number, col?: number, zone?: string) {
+    if (this.filtered) return e.preventDefault();
     if (!e.dataTransfer) return;
     e.dataTransfer.setData("text/plain", JSON.stringify({
       wineId: wine.id,
@@ -717,6 +738,7 @@ export class CabinetGrid extends LitElement {
   }
 
   private _onDragOver(e: DragEvent, key: string) {
+    if (this.filtered) return;
     e.preventDefault();
     if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
     this._dragOverCell = key;
@@ -727,6 +749,7 @@ export class CabinetGrid extends LitElement {
   }
 
   private _onDrop(e: DragEvent, targetRow?: number, targetCol?: number, targetZone?: string, targetWine?: Wine) {
+    if (this.filtered) return;
     e.preventDefault();
     this._dragOverCell = null;
     if (!e.dataTransfer) return;
@@ -823,7 +846,7 @@ export class CabinetGrid extends LitElement {
               class="zone-bottle ${this._dragOverCell === bottleKey ? "drag-over" : ""} ${wine.id === this.highlightWineId ? "locate-highlight" : ""} ${this.removalHighlightIds.includes(wine.id) ? "removal-highlight" : ""}"
               style="background: ${WINE_TYPE_COLORS[wine.type as WineType] || WINE_TYPE_COLORS.red}"
               data-wine-id="${wine.id}"
-              draggable="true"
+              draggable=${this.filtered ? "false" : "true"}
               @click=${(e: Event) => {
                 e.stopPropagation();
                 this._onZoneClick(wine, zoneId);
@@ -906,7 +929,7 @@ export class CabinetGrid extends LitElement {
           const bgColor = frontWine
             ? WINE_TYPE_COLORS[frontWine.type as WineType] || WINE_TYPE_COLORS.red
             : "transparent";
-          const disp = frontWine?.disposition || "";
+          const disp = rackDisposition(wines);
           const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
           const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
           const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -921,7 +944,7 @@ export class CabinetGrid extends LitElement {
             <div
               class="cell ${frontWine ? "filled" : "empty"} ${isDragOver ? "drag-over" : ""} ${isHighlighted ? "locate-highlight" : ""} ${isRemovalCandidate ? "removal-highlight" : ""}"
               style=${frontWine ? `background: ${bgColor}; --bottle-type-color: ${ringColor}` : ""}
-              draggable=${frontWine ? "true" : "false"}
+              draggable=${frontWine && !this.filtered ? "true" : "false"}
               @click=${() => this._onCellClick(row, col, frontWine, wineCount, cabinetDepth, wines)}
               @touchstart=${frontWine ? () => this._onTouchStart(frontWine) : nothing}
               @touchend=${frontWine ? () => this._onTouchEnd() : nothing}
@@ -933,7 +956,7 @@ export class CabinetGrid extends LitElement {
               @drop=${(e: DragEvent) => this._onDrop(e, row, col)}
               title=${frontWine
                 ? `${frontWine.name} (${frontWine.vintage || t("grid.nv")})${frontWine.rating ? ` ★${frontWine.rating}` : ""}${wineCount > 1 ? ` ${t("grid.depth_tooltip", { count: wineCount, depth: cabinetDepth })}` : ""}`
-                : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
+                : this.filtered ? "" : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
             >
               ${frontWine
                 ? html`
@@ -985,7 +1008,7 @@ export class CabinetGrid extends LitElement {
     const bgColor = frontWine
       ? WINE_TYPE_COLORS[frontWine.type as WineType] || WINE_TYPE_COLORS.red
       : "transparent";
-    const disp = frontWine?.disposition || "";
+    const disp = rackDisposition(wines);
     const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
     const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
     const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -995,7 +1018,7 @@ export class CabinetGrid extends LitElement {
       <div
         class="cell ${frontWine ? "filled" : "empty"} ${isDragOver ? "drag-over" : ""}"
         style=${frontWine ? `background: ${bgColor}; --bottle-type-color: ${ringColor}` : ""}
-        draggable=${frontWine ? "true" : "false"}
+        draggable=${frontWine && !this.filtered ? "true" : "false"}
         @click=${() => this._onCellClick(row, col, frontWine, wineCount, cabinetDepth, wines)}
         @touchstart=${frontWine ? () => this._onTouchStart(frontWine) : nothing}
         @touchend=${frontWine ? () => this._onTouchEnd() : nothing}
@@ -1007,7 +1030,7 @@ export class CabinetGrid extends LitElement {
         @drop=${(e: DragEvent) => this._onDrop(e, row, col)}
         title=${frontWine
           ? `${frontWine.name} (${frontWine.vintage || t("grid.nv")})${frontWine.rating ? ` ★${frontWine.rating}` : ""}${wineCount > 1 ? ` ${t("grid.depth_tooltip", { count: wineCount, depth: cabinetDepth })}` : ""}`
-          : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
+          : this.filtered ? "" : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
       >
         ${frontWine
           ? html`
@@ -1059,14 +1082,14 @@ export class CabinetGrid extends LitElement {
   render() {
     const { rows, cols } = this.cabinet;
     const storageRows = this._getStorageRowSet();
-    const hasGridRows = Array.from({ length: rows }, (_, row) => row).some((row) => !storageRows.has(row));
+    const canReorder = !this.filtered && Array.from({ length: rows }, (_, row) => row).some((row) => !storageRows.has(row));
 
     return html`
       <div class="cabinet">
         <div
-          class="cabinet-name ${hasGridRows ? "clickable" : ""}"
-          @click=${hasGridRows ? () => this._onRackClick() : nothing}
-          title=${hasGridRows ? t("grid.rack_title") : ""}
+          class="cabinet-name ${canReorder ? "clickable" : ""}"
+          @click=${canReorder ? () => this._onRackClick() : nothing}
+          title=${canReorder ? t("grid.rack_title") : ""}
         >${this.cabinet.name}</div>
         <div class="grid-inner" style="--wc-cols: ${cols}">
           ${Array.from({ length: rows }, (_, row) =>
@@ -1091,7 +1114,7 @@ export class CabinetGrid extends LitElement {
                     <div
                       class="zone-bottle"
                       style="background: ${WINE_TYPE_COLORS[wine.type as WineType] || WINE_TYPE_COLORS.red}"
-                      draggable="true"
+                      draggable=${this.filtered ? "false" : "true"}
                       @click=${(e: Event) => {
                         e.stopPropagation();
                         this._onZoneClick(wine);

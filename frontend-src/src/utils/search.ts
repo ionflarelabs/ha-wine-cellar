@@ -1,4 +1,4 @@
-import { Wine, Cabinet } from "../models";
+import type { Wine, Cabinet } from "../models";
 
 // Shared search / filter / sort helpers.
 //
@@ -51,6 +51,7 @@ function buildHaystack(wine: Wine, extra: string): string {
     wine.notes,
     wine.description,
     wine.food_pairings,
+    Array.isArray(wine.suggested_dishes) ? wine.suggested_dishes.join(" ") : "",
     wine.alcohol,
     wine.barcode,
     wine.drink_by,
@@ -118,6 +119,81 @@ export function drinkByYear(wine: Wine): number | null {
     return parseInt(windowYears[windowYears.length - 1], 10);
   }
   return null;
+}
+
+// A slot badge summarizes visible bottles, independent of their physical order.
+export function rackDisposition(wines: Wine[]): string {
+  return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+
+// Older imports can have categories in notes, followed by a separate dish list.
+// Match category tokens only, never arbitrary text in the tasting notes.
+export const quickFoods = ["meat", "fish", "cheese"] as const;
+
+const foodAliases = {
+  meat: ["meat", "fleisch", "viande", "vlees", "kød", "red meat", "rotes fleisch"],
+  fish: ["fish", "fisch", "poisson", "vis", "fisk", "fatty fish", "lean fish", "süsswasserfisch"],
+  cheese: ["cheese", "käse", "fromage", "kaas", "ost", "hartkäse", "frischkäse",
+    "ziegenkäse", "blauschimmelkäse", "hard cheese", "mature and hard cheese", "soft cheese"],
+  poultry: ["poultry", "geflügel", "volaille", "gevogelte", "fjerkræ", "chicken", "poulet"],
+  beef: ["beef", "rind", "rindfleisch", "boeuf", "bœuf", "rundvlees", "oksekød"],
+  pork: ["pork", "schwein", "porc", "varkensvlees", "svinekød"],
+  veal: ["veal", "kalb", "veau", "kalfsvlees", "kalvekød"],
+  lamb: ["lamb", "lamm", "agneau", "lam"],
+  game: ["game", "wild", "gibier", "vildt"],
+  vegetarian: ["vegetarian", "vegetarisch", "végétarien", "vegetarisk"],
+  seafood: ["seafood", "shellfish", "meeresfrüchte", "fruits de mer", "zeevruchten", "skaldyr"],
+  grill: ["grill", "bbq", "barbecue", "grillades"],
+  dessert: ["dessert", "desserts", "nagerecht"],
+  aperitif: ["apéro", "aperitif", "apéritif"],
+};
+
+const aliases = new Map(Object.entries(foodAliases).flatMap(([key, values]) =>
+  values.map((value) => [normalizeText(value), key] as const)));
+
+export function foodTags(wine: Wine): Map<string, string> {
+  const tags = new Map<string, string>();
+  const legacy = String(wine.notes || "").match(/(?:^|\n)Kategorien:\s*([^\n.]+)/i)?.[1];
+  const source = legacy || (typeof wine.food_pairings === "string" ? wine.food_pairings : "");
+  for (const part of source.split(/[,;()•/]/)) {
+    const label = part.trim();
+    if (!label) continue;
+    const token = normalizeText(label);
+    const key = aliases.get(token) || token;
+    tags.set(key, label);
+    if (["beef", "veal", "pork", "poultry", "lamb", "game"].includes(key)) {
+      tags.set("meat", "Meat");
+    }
+  }
+  return tags;
+}
+
+export function foodFacets(wines: Wine[]) {
+  const facets = new Map<string, { label: string; count: number }>();
+  for (const wine of wines) {
+    for (const [key, label] of foodTags(wine)) {
+      const previous = facets.get(key);
+      if (previous) previous.count++;
+      else facets.set(key, { label, count: 1 });
+    }
+  }
+  return facets;
+}
+
+export function groupRackWines(wines: Wine[], year: number) {
+  const groups: Record<"drink" | "hold" | "overdue" | "current" | "peak", Wine[]> = {
+    drink: [], hold: [], overdue: [], current: [], peak: [],
+  };
+  for (const wine of wines) {
+    if (wine.disposition === "D") groups.drink.push(wine);
+    if (wine.disposition === "H") groups.hold.push(wine);
+    if (wine.disposition === "P") groups.overdue.push(wine);
+    if (wine.type !== "spirit" && wine.optimal_from && wine.optimal_until &&
+        wine.optimal_from <= year + "-12-31" && wine.optimal_until >= year + "-01-01" &&
+        wine.optimal_from <= wine.optimal_until) groups.peak.push(wine);
+    if (drinkByYear(wine) === year) groups.current.push(wine);
+  }
+  return groups;
 }
 
 // Wines with no drink-by data sort to the bottom in *both* directions —

@@ -29,6 +29,9 @@ export interface Wine {
   notes: string;
   description: string;
   food_pairings: string;
+  suggested_dishes?: string[];
+  optimal_from?: string | null;
+  optimal_until?: string | null;
   alcohol: string;
   cabinet_id: string;
   row: number | null;
