@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Cabinet, Wine, StorageRow, WINE_TYPE_COLORS, WineType, rowWidth } from "../models";
+import { rackDisposition } from "../utils/search";
 import { sharedStyles } from "../styles";
 import { t } from "../i18n/index";
 
@@ -928,7 +929,7 @@ export class CabinetGrid extends LitElement {
           const bgColor = frontWine
             ? WINE_TYPE_COLORS[frontWine.type as WineType] || WINE_TYPE_COLORS.red
             : "transparent";
-          const disp = frontWine?.disposition || "";
+          const disp = rackDisposition(wines);
           const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
           const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
           const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -1007,7 +1008,7 @@ export class CabinetGrid extends LitElement {
     const bgColor = frontWine
       ? WINE_TYPE_COLORS[frontWine.type as WineType] || WINE_TYPE_COLORS.red
       : "transparent";
-    const disp = frontWine?.disposition || "";
+    const disp = rackDisposition(wines);
     const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
     const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
     const ringColor = frontWine ? this._brightenColor(bgColor) : "";

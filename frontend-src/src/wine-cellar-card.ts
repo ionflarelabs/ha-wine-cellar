@@ -2,7 +2,7 @@ import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { Wine, Cabinet, CellarStats, WINE_TYPE_COLORS, WineType, StorageRow, StorageRowType, BOX_SIZES, getRackSlots, getWineLocation } from "./models";
-import { groupByDrinkYear, matchesQuery } from "./utils/search";
+import { groupRackWines, matchesQuery } from "./utils/search";
 import { getLanguage, setLanguage, t, tn } from "./i18n/index";
 import { Finding, analyzeArrangement } from "./utils/arrange";
 
@@ -50,7 +50,7 @@ export class WineCellarCard extends LitElement {
   @state() private _stats: CellarStats | null = null;
   @state() private _activeTab = "all";
   @state() private _searchQuery = "";
-  @state() private _drinkFilter: "current" | "overdue" | null = null;
+  @state() private _drinkFilter: keyof ReturnType<typeof groupRackWines> | null = null;
   @state() private _matchIds: string[] = [];
   @state() private _searchFilter = "all";
   @state() private _selectedWine: Wine | null = null;
@@ -271,6 +271,20 @@ export class WineCellarCard extends LitElement {
         flex-wrap: wrap;
         gap: 6px;
         padding: 0 12px 8px;
+      }
+
+      .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
+      .drink-filters [data-status="hold"] { --status-color: #1565c0; }
+      .drink-filters [data-status="overdue"] { --status-color: #c62828; }
+      .drink-filters [data-status]:not([data-status="current"])::before {
+        content: "";
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        background: var(--status-color);
+        border-radius: 50%;
+        margin-inline-end: 5px;
+        box-shadow: 0 0 0 1px currentColor;
       }
 
       .rack-matches {
@@ -2205,7 +2219,7 @@ export class WineCellarCard extends LitElement {
     const title = this._config?.title || "Cork Dork";
     const filteredWines = this._getFilteredWines();
     const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-    const groups = groupByDrinkYear(filteredWines, new Date().getFullYear());
+    const groups = groupRackWines(filteredWines, new Date().getFullYear());
     const matches = canFilter && this._drinkFilter ? groups[this._drinkFilter] : null;
     const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
     const allUnassigned = this._getUnassignedWines();
@@ -2422,8 +2436,8 @@ export class WineCellarCard extends LitElement {
         ></wine-search-bar>
         ${canFilter ? html`
           <div class="drink-filters">
-            ${(["current", "overdue"] as const).map((key) => html`
-              <button class="tab ${this._drinkFilter === key ? "active" : ""}"
+            ${(["drink", "hold", "overdue", "current"] as const).map((key) => html`
+              <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
                 aria-pressed=${this._drinkFilter === key}
                 @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
                 ${t(`search.${key}`)} (${groups[key].length})

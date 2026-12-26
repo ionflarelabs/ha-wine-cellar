@@ -1672,8 +1672,10 @@ var scanner$4 = {
 // Keys are snake_case; values may use {placeholders} filled by t()/tn().
 // Plural strings are objects: { one: "...", other: "..." } used with tn().
 var search$4 = {
+    drink: "Drink now (D)",
+    hold: "Hold (H)",
     current: "Drink this year",
-    overdue: "Overdue",
+    overdue: "Overdue (P)",
     placeholder: "Search wines...",
     clear: "Clear search",
 };
@@ -2618,8 +2620,10 @@ var scanner$3 = {
 // nl translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$3 = {
+    drink: "Nu drinken (D)",
+    hold: "Bewaren (H)",
     current: "Dit jaar drinken",
-    overdue: "Over tijd",
+    overdue: "Over tijd (P)",
     placeholder: "Wijnen zoeken...",
     clear: "Zoekopdracht wissen",
 };
@@ -3551,8 +3555,10 @@ var scanner$2 = {
 // fr translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$2 = {
+    drink: "À boire maintenant (D)",
+    hold: "À garder (H)",
     current: "À boire cette année",
-    overdue: "Date dépassée",
+    overdue: "Date dépassée (P)",
     placeholder: "Rechercher des vins...",
     clear: "Effacer la recherche",
 };
@@ -4484,8 +4490,10 @@ var scanner$1 = {
 // de translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$1 = {
+    drink: "Jetzt trinkreif (D)",
+    hold: "Noch lagern (H)",
     current: "Dieses Jahr trinken",
-    overdue: "Überfällig",
+    overdue: "Überfällig (P)",
     placeholder: "Weine suchen...",
     clear: "Suche löschen",
 };
@@ -5417,8 +5425,10 @@ var scanner = {
 // da translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search = {
+    drink: "Drik nu (D)",
+    hold: "Gem (H)",
     current: "Drik i år",
-    overdue: "Overskredet",
+    overdue: "Overskredet (P)",
     placeholder: "Søg i vine...",
     clear: "Ryd søgning",
 };
@@ -5761,19 +5771,25 @@ function drinkByYear(wine) {
     }
     return null;
 }
-function groupByDrinkYear(wines, year) {
-    const current = [];
-    const overdue = [];
+// A slot badge summarizes visible bottles, independent of their physical order.
+function rackDisposition(wines) {
+    return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+function groupRackWines(wines, year) {
+    const groups = {
+        drink: [], hold: [], overdue: [], current: [],
+    };
     for (const wine of wines) {
-        const end = drinkByYear(wine);
-        if (end === null)
-            continue;
-        if (end === year)
-            current.push(wine);
-        else if (end < year)
-            overdue.push(wine);
+        if (wine.disposition === "D")
+            groups.drink.push(wine);
+        if (wine.disposition === "H")
+            groups.hold.push(wine);
+        if (wine.disposition === "P")
+            groups.overdue.push(wine);
+        if (drinkByYear(wine) === year)
+            groups.current.push(wine);
     }
-    return { current, overdue };
+    return groups;
 }
 // Wines with no drink-by data sort to the bottom in *both* directions —
 // otherwise an ascending sort buries the urgent bottles under every wine
@@ -7015,7 +7031,7 @@ let CabinetGrid = class CabinetGrid extends i {
             const bgColor = frontWine
                 ? WINE_TYPE_COLORS[frontWine.type] || WINE_TYPE_COLORS.red
                 : "transparent";
-            const disp = frontWine?.disposition || "";
+            const disp = rackDisposition(wines);
             const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
             const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
             const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -7089,7 +7105,7 @@ let CabinetGrid = class CabinetGrid extends i {
         const bgColor = frontWine
             ? WINE_TYPE_COLORS[frontWine.type] || WINE_TYPE_COLORS.red
             : "transparent";
-        const disp = frontWine?.disposition || "";
+        const disp = rackDisposition(wines);
         const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
         const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
         const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -18844,7 +18860,7 @@ let WineCellarCard = class WineCellarCard extends i {
         const title = this._config?.title || "Cork Dork";
         const filteredWines = this._getFilteredWines();
         const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
-        const groups = groupByDrinkYear(filteredWines, new Date().getFullYear());
+        const groups = groupRackWines(filteredWines, new Date().getFullYear());
         const matches = canFilter && this._drinkFilter ? groups[this._drinkFilter] : null;
         const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
         const allUnassigned = this._getUnassignedWines();
@@ -19058,8 +19074,8 @@ let WineCellarCard = class WineCellarCard extends i {
         ></wine-search-bar>
         ${canFilter ? b `
           <div class="drink-filters">
-            ${["current", "overdue"].map((key) => b `
-              <button class="tab ${this._drinkFilter === key ? "active" : ""}"
+            ${["drink", "hold", "overdue", "current"].map((key) => b `
+              <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
                 aria-pressed=${this._drinkFilter === key}
                 @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
                 ${t(`search.${key}`)} (${groups[key].length})
@@ -20116,6 +20132,20 @@ WineCellarCard.styles = [
         flex-wrap: wrap;
         gap: 6px;
         padding: 0 12px 8px;
+      }
+
+      .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
+      .drink-filters [data-status="hold"] { --status-color: #1565c0; }
+      .drink-filters [data-status="overdue"] { --status-color: #c62828; }
+      .drink-filters [data-status]:not([data-status="current"])::before {
+        content: "";
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        background: var(--status-color);
+        border-radius: 50%;
+        margin-inline-end: 5px;
+        box-shadow: 0 0 0 1px currentColor;
       }
 
       .rack-matches {

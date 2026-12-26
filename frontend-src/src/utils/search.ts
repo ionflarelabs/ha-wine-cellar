@@ -120,16 +120,22 @@ export function drinkByYear(wine: Wine): number | null {
   return null;
 }
 
-export function groupByDrinkYear(wines: Wine[], year: number) {
-  const current: Wine[] = [];
-  const overdue: Wine[] = [];
+// A slot badge summarizes visible bottles, independent of their physical order.
+export function rackDisposition(wines: Wine[]): string {
+  return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+
+export function groupRackWines(wines: Wine[], year: number) {
+  const groups: Record<"drink" | "hold" | "overdue" | "current", Wine[]> = {
+    drink: [], hold: [], overdue: [], current: [],
+  };
   for (const wine of wines) {
-    const end = drinkByYear(wine);
-    if (end === null) continue;
-    if (end === year) current.push(wine);
-    else if (end < year) overdue.push(wine);
+    if (wine.disposition === "D") groups.drink.push(wine);
+    if (wine.disposition === "H") groups.hold.push(wine);
+    if (wine.disposition === "P") groups.overdue.push(wine);
+    if (drinkByYear(wine) === year) groups.current.push(wine);
   }
-  return { current, overdue };
+  return groups;
 }
 
 // Wines with no drink-by data sort to the bottom in *both* directions —
