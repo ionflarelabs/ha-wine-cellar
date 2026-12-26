@@ -1,3 +1,5 @@
+import { localDay, validPeak } from "../utils/search";
+import { renderPeak, renderPeakEditor, renderSuggestions } from "./wine-suggestions";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { Wine, Cabinet, TastingNotes, WINE_TYPES, wineTypeLabel, WINE_TYPE_COLORS, WineType, removalReasons, getWineLocation, grapeFieldLabel } from "../models";
@@ -11,6 +13,7 @@ export type WineDetailMode = "cellar" | "buylist" | "winelist";
 
 @customElement("wine-detail-dialog")
 export class WineDetailDialog extends LitElement {
+  @property({ type: String }) today = localDay();
   @property({ attribute: false }) wine: Wine | null = null;
   @property({ attribute: false }) hass: any;
   @property({ attribute: false }) cabinets: Cabinet[] = [];
@@ -238,6 +241,13 @@ export class WineDetailDialog extends LitElement {
 
       .rating-star {
         color: #f5a623;
+      }
+
+      .peak-period {
+        background: var(--wc-hover);
+        padding: 10px 20px;
+        color: var(--wc-text);
+        font-size: 0.95em;
       }
 
       .drink-by-banner {
@@ -596,6 +606,10 @@ export class WineDetailDialog extends LitElement {
       retail_price: this.wine.retail_price,
       purchase_date: this.wine.purchase_date || "",
       drink_by: this.wine.drink_by || "",
+      ...(this.mode === "cellar" ? {
+        optimal_from: this.wine.optimal_from,
+        optimal_until: this.wine.optimal_until,
+      } : {}),
       notes: this.wine.notes || "",
       alcohol: this.wine.alcohol || "",
     };
@@ -625,9 +639,19 @@ export class WineDetailDialog extends LitElement {
   private async _saveFields() {
     const wineId = this.wine?.id ?? "";
     if (!this.wine || !this.hass) return;
+    if (this._editData.type !== "spirit" && !validPeak(this._editData)) return;
     this._saving = true;
     try {
       const updates: Record<string, any> = { ...this._editData };
+      if (this.mode === "cellar") {
+        if (updates.type === "spirit" && (this.wine.optimal_from || this.wine.optimal_until)) {
+          updates.optimal_from = updates.optimal_until = null;
+        } else if (updates.type === "spirit" ||
+            (updates.optimal_from === this.wine.optimal_from && updates.optimal_until === this.wine.optimal_until)) {
+          delete updates.optimal_from;
+          delete updates.optimal_until;
+        }
+      }
       // Convert empty strings to null for numeric fields
       if (updates.vintage === "" || updates.vintage === null) updates.vintage = null;
       else updates.vintage = parseInt(updates.vintage) || null;
@@ -1043,6 +1067,7 @@ export class WineDetailDialog extends LitElement {
           </div>
         </div>
 
+        ${this.mode === "cellar" ? renderPeakEditor(d, (key, value) => this._updateEditField(key, value)) : nothing}
         <div class="form-group">
           <label>${t("detail.field.notes")}</label>
           <textarea .value=${d.notes}
@@ -1052,7 +1077,7 @@ export class WineDetailDialog extends LitElement {
 
       <div class="edit-actions">
         <button class="btn btn-outline" @click=${this._cancelEditingFields}>${t("common.cancel")}</button>
-        <button class="btn btn-primary" ?disabled=${this._saving} @click=${this._saveFields}>
+        <button class="btn btn-primary" ?disabled=${this._saving || (d.type !== "spirit" && !validPeak(d))} @click=${this._saveFields}>
           ${this._saving ? t("common.saving") : t("common.save")}
         </button>
       </div>
@@ -1255,11 +1280,13 @@ export class WineDetailDialog extends LitElement {
                     `
                   : nothing}
 
+                ${renderPeak(wine, this.today)}
                 <!-- Description -->
                 ${wine.description
                   ? html`<div class="wine-description">${wine.description}</div>`
                   : nothing}
 
+                ${renderSuggestions(wine)}
                 <!-- Info chips (grape, food, alcohol, etc.) -->
                 ${wine.food_pairings || wine.alcohol || wine.grape_variety
                   ? html`

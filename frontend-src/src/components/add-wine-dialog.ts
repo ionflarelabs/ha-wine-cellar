@@ -1,3 +1,5 @@
+import { validPeak } from "../utils/search";
+import { renderPeakEditor, renderSuggestions } from "./wine-suggestions";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
@@ -814,6 +816,10 @@ export class AddWineDialog extends LitElement {
           retail_price: r.estimated_price || null,
           ai_ratings: r.ai_ratings || null,
           notes: r.notes || "",
+          food_pairings: r.food_pairings || "",
+          suggested_dishes: r.suggested_dishes,
+          optimal_from: r.optimal_from,
+          optimal_until: r.optimal_until,
           barcode: r.barcode || this._wineData.barcode || "",
           image_url: thumbUrl,
           back_image_url: backThumbUrl,
@@ -846,6 +852,10 @@ export class AddWineDialog extends LitElement {
 
   private _updateField(field: string, value: any) {
     this._wineData = { ...this._wineData, [field]: value };
+    if (field === "type" && value === "spirit") {
+      delete this._wineData.optimal_from;
+      delete this._wineData.optimal_until;
+    }
   }
 
   private _zoneUsage(sr: StorageRow) {
@@ -913,6 +923,7 @@ export class AddWineDialog extends LitElement {
   }
 
   private async _addWine() {
+    if (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData)) return;
     this._loading = true;
     try {
       if (this.buyListMode) {
@@ -1327,6 +1338,11 @@ export class AddWineDialog extends LitElement {
           </div>
         </div>
 
+        ${this._wineData.food_pairings ? html`
+          <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
+        ` : nothing}
+        ${this.buyListMode ? nothing : renderPeakEditor(this._wineData, (key, value) => this._updateField(key, value))}
+        ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
           <textarea
@@ -1366,7 +1382,7 @@ export class AddWineDialog extends LitElement {
         <button
           class="btn btn-primary"
           @click=${() => this._goToStep(this.buyListMode ? "confirm" : "location")}
-          ?disabled=${!this._wineData.name}
+          ?disabled=${!this._wineData.name || (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))}
         >
           ${t("common.next")} →
         </button>

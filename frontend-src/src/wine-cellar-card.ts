@@ -2,7 +2,8 @@ import { LitElement, html, css, nothing, PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { sharedStyles } from "./styles";
 import { Wine, Cabinet, CellarStats, WINE_TYPE_COLORS, WineType, StorageRow, StorageRowType, BOX_SIZES, getRackSlots, getWineLocation } from "./models";
-import { matchesQuery } from "./utils/search";
+import { renderPeak } from "./components/wine-suggestions";
+import { localDay, untilTomorrow, foodFacets, foodTags, groupRackWines, matchesQuery, quickFoods } from "./utils/search";
 import { getLanguage, setLanguage, t, tn } from "./i18n/index";
 import { Finding, analyzeArrangement } from "./utils/arrange";
 
@@ -50,6 +51,9 @@ export class WineCellarCard extends LitElement {
   @state() private _stats: CellarStats | null = null;
   @state() private _activeTab = "all";
   @state() private _searchQuery = "";
+  @state() private _foodFilter = "";
+  @state() private _drinkFilter: keyof ReturnType<typeof groupRackWines> | null = null;
+  @state() private _matchIds: string[] = [];
   @state() private _searchFilter = "all";
   @state() private _selectedWine: Wine | null = null;
   @state() private _showDetail = false;
@@ -262,6 +266,43 @@ export class WineCellarCard extends LitElement {
         align-items: center;
         flex-wrap: wrap;
         justify-content: flex-end;
+      }
+
+      .drink-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 12px 8px;
+      }
+
+      .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
+      .drink-filters [data-status="hold"] { --status-color: #1565c0; }
+      .drink-filters [data-status="overdue"] { --status-color: #c62828; }
+      .drink-filters [data-status]:not([data-status="current"], [data-status="peak"])::before {
+        content: "";
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        background: var(--status-color);
+        border-radius: 50%;
+        margin-inline-end: 5px;
+        box-shadow: 0 0 0 1px currentColor;
+      }
+
+      .rack-matches {
+        background: var(--wc-bg);
+        color: inherit;
+        border: none;
+        border-radius: 12px;
+        max-width: min(90vw, 400px);
+        box-sizing: border-box;
+      }
+      .rack-matches button {
+        display: block;
+        white-space: normal;
+        width: 100%;
+        margin-top: 8px;
+        min-height: 44px;
       }
 
       .cabinets-row {
@@ -546,6 +587,12 @@ export class WineCellarCard extends LitElement {
   // The language is set before every render, from the card's `language`
   // option or the HA user's language, so every child renders in it too.
   willUpdate(changed: PropertyValues) {
+    if ((this._drinkFilter || this._foodFilter) && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+      this._foodFilter = "";
+      this._drinkFilter = null;
+      this._searchQuery = "";
+      this._searchFilter = "all";
+    }
     if (changed.has("hass") || changed.has("_config")) {
       const before = getLanguage();
       setLanguage(this._config?.language || this.hass?.locale?.language || this.hass?.language);
@@ -590,14 +637,27 @@ export class WineCellarCard extends LitElement {
     return { type: "custom:wine-cellar-card" };
   }
 
+  @state() private _today = localDay();
+  private _dayTimer?: number;
+  private _syncDay = () => {
+    window.clearTimeout(this._dayTimer);
+    const now = new Date();
+    this._today = localDay(now);
+    this._dayTimer = window.setTimeout(this._syncDay, untilTomorrow(now));
+  };
+
   connectedCallback() {
     super.connectedCallback();
+    this._syncDay();
+    document.addEventListener("visibilitychange", this._syncDay);
     this._loadData();
     this._subscribeToUpdates();
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
+    window.clearTimeout(this._dayTimer);
+    document.removeEventListener("visibilitychange", this._syncDay);
     // Invalidates any subscription still being set up.
     this._connectionGeneration++;
     this._unsubscribe?.();
@@ -740,7 +800,9 @@ export class WineCellarCard extends LitElement {
     let wines = [...this._wines];
 
     // Filter by active tab (cabinet)
-    if (this._activeTab !== "all") {
+    if (this._activeTab === "unassigned") {
+      wines = this._getUnassignedWines();
+    } else if (this._activeTab !== "all") {
       wines = wines.filter((w) => w.cabinet_id === this._activeTab);
     }
 
@@ -1289,6 +1351,8 @@ export class WineCellarCard extends LitElement {
     // bottle's own rack.
     this._searchQuery = "";
     this._searchFilter = "all";
+    this._foodFilter = "";
+    this._drinkFilter = null;
     this._activeTab = loc.cabinet.id;
 
     // Mark the bottle on the rack drawing regardless of whether a side panel
@@ -1735,6 +1799,9 @@ export class WineCellarCard extends LitElement {
           notes: this._copiedWine.notes,
           description: this._copiedWine.description,
           food_pairings: this._copiedWine.food_pairings,
+          suggested_dishes: this._copiedWine.suggested_dishes,
+          optimal_from: this._copiedWine.optimal_from,
+          optimal_until: this._copiedWine.optimal_until,
           alcohol: this._copiedWine.alcohol,
           ratings_count: this._copiedWine.ratings_count,
           cabinet_id: cabinetId,
@@ -2137,13 +2204,27 @@ export class WineCellarCard extends LitElement {
     this._searchFilter = e.detail.filter;
   }
 
-  private _getCabinetWines(cabinetId: string): Wine[] {
-    return this._wines.filter((w) => w.cabinet_id === cabinetId);
+  private async _onRackMatches(e: CustomEvent<Wine[]>) {
+    if (e.detail.length === 1) return this._openMatch(e.detail[0]);
+    this._matchIds = e.detail.map((wine) => wine.id);
+    await this.updateComplete;
+    this.shadowRoot?.querySelector<HTMLDialogElement>(".rack-matches")?.showModal();
   }
 
-  private _getUnassignedWines(): Wine[] {
+  private _openMatch(wine: Wine) {
+    this._matchIds = [];
+    this._selectedWine = wine;
+    this._detailMode = "cellar";
+    this._showDetail = true;
+  }
+
+  private _getCabinetWines(cabinetId: string, wines = this._wines): Wine[] {
+    return wines.filter((w) => w.cabinet_id === cabinetId);
+  }
+
+  private _getUnassignedWines(wines = this._wines): Wine[] {
     const cabinetIds = new Set(this._cabinets.map((c) => c.id));
-    return this._wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
+    return wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
   }
 
   render() {
@@ -2157,8 +2238,23 @@ export class WineCellarCard extends LitElement {
 
     const title = this._config?.title || "Cork Dork";
     const filteredWines = this._getFilteredWines();
-    const isSearching = !!(this._searchQuery || this._searchFilter !== "all");
-    const unassignedWines = this._getUnassignedWines();
+    const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
+    const food = canFilter ? this._foodFilter : "";
+    const drink = canFilter ? this._drinkFilter : null;
+    const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
+    const groups = groupRackWines(paired, this._today);
+    const matches = drink ? groups[drink] : food ? paired : null;
+    const facets = foodFacets(drink ? groupRackWines(filteredWines, this._today)[drink] : filteredWines);
+    if (food && !facets.has(food)) {
+      // Keep the active category visible even when a second filter removes its last match.
+      const label = foodFacets(this._wines).get(food)?.label ?? food;
+      facets.set(food, { label, count: 0 });
+    }
+    const extra = [...facets].filter(([key]) => !quickFoods.some((q) => q === key))
+      .sort((a, b) => a[1].label.localeCompare(b[1].label));
+    const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
+    const allUnassigned = this._getUnassignedWines();
+    const unassignedWines = matches ? this._getUnassignedWines(matches) : allUnassigned;
     const showGrid = !isSearching && this._activeTab !== "buy-list" && this._activeTab !== "unassigned" && (this._activeTab === "all" || this._cabinets.some((c) => c.id === this._activeTab));
     const showBuyList = this._activeTab === "buy-list" && !isSearching;
     const showUnassigned = this._activeTab === "unassigned" && !isSearching;
@@ -2331,14 +2427,14 @@ export class WineCellarCard extends LitElement {
               </button>
             `
           )}
-          ${unassignedWines.length > 0
+          ${allUnassigned.length > 0
             ? html`
                 <button
                   class="tab ${this._activeTab === "unassigned" ? "active" : ""}"
                   @click=${() => (this._activeTab = "unassigned")}
                   style="${this._activeTab !== "unassigned" ? "border-color: #e65100; color: #e65100;" : ""}"
                 >
-                  ${t("card.tabs.unassigned", { count: unassignedWines.length })}
+                  ${t("card.tabs.unassigned", { count: allUnassigned.length })}
                 </button>
               `
             : nothing}
@@ -2369,6 +2465,50 @@ export class WineCellarCard extends LitElement {
           .filter=${this._searchFilter}
           @search-change=${this._onSearch}
         ></wine-search-bar>
+        ${canFilter ? html`
+          <div class="drink-filters">
+            ${(["drink", "hold", "overdue", "current", "peak"] as const).map((key) => html`
+              <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
+                aria-pressed=${this._drinkFilter === key}
+                @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
+                ${t(`search.${key}`)} (${groups[key].length})
+              </button>
+            `)}
+          </div>
+          <div class="drink-filters" role="group" aria-label=${t("search.food")}>
+            ${quickFoods.map((key) => html`
+              <button class="tab ${food === key ? "active" : ""}" aria-pressed=${food === key}
+                @click=${() => { this._foodFilter = food === key ? "" : key; }}>
+                ${t(`search.${key}`)} (${facets.get(key)?.count ?? 0})
+              </button>
+            `)}
+            <select class="tab" aria-label=${t("search.more_food")} style="max-width:100%; color:var(--wc-text); background:var(--wc-bg)"
+              @change=${(e: Event) => { this._foodFilter = (e.target as HTMLSelectElement).value; }}>
+              <option value="" .selected=${!extra.some(([key]) => key === food)}>${t("search.more_food")}</option>
+              ${extra.map(([key, item]) => html`
+                <option value=${key} .selected=${food === key}>${item.label} (${item.count})</option>
+              `)}
+            </select>
+            ${food ? html`<button class="tab active" @click=${() => { this._foodFilter = ""; }}>
+              ${t("search.clear_food")} ×
+            </button>` : nothing}
+            ${matches?.length === 0 ? html`<span role="status">${t("card.no_matches")}</span>` : nothing}
+          </div>
+        ` : nothing}
+        ${matches && this._matchIds.length ? html`
+          <dialog class="rack-matches" aria-label=${drink ? t(`search.${drink}`) : t("search.food")}
+            @close=${() => { this._matchIds = []; }}>
+            ${matches.filter((w) => this._matchIds.includes(w.id))
+              .sort((a, b) => (a.depth || 0) - (b.depth || 0))
+              .map((wine) => html`
+                <button class="tab" @click=${() => this._openMatch(wine)}>
+                  ${this._getDepthLabel(wine.depth || 0)} · ${wine.name} ${wine.vintage || ""}
+                  ${renderPeak(wine, this._today)}
+                </button>
+              `)}
+            <button class="tab active" @click=${() => { this._matchIds = []; }}>${t("common.close")}</button>
+          </dialog>
+        ` : nothing}
 
         <!-- Cabinet grids -->
         ${Object.keys(this._pendingRemovals).length > 0 || this._vivinoConflicts.length > 0 ? html`
@@ -2430,14 +2570,15 @@ export class WineCellarCard extends LitElement {
         ` : nothing}
         ${showGrid
           ? html`
-              <div class="cabinets-row" style=${this._cabinetColumnsStyle()}>
+              <div class="cabinets-row" @rack-matches=${this._onRackMatches} style=${this._cabinetColumnsStyle()}>
                 ${this._activeTab === "all"
                   ? this._cabinets.map(
                       (cab) => html`
-                        <cabinet-grid
+                        <cabinet-grid .today=${this._today}
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
-                          .wines=${this._getCabinetWines(cab.id)}
+                          .filtered=${!!matches}
+                          .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                           .highlightWineId=${this._highlightWineId}
                           .removalHighlightIds=${this._removalHighlightIds}
                           @cell-click=${this._onCellClick}
@@ -2456,9 +2597,10 @@ export class WineCellarCard extends LitElement {
                       .filter((c) => c.id === this._activeTab)
                       .map(
                         (cab) => html`
-                          <cabinet-grid
+                          <cabinet-grid .today=${this._today}
                             .cabinet=${cab}
-                            .wines=${this._getCabinetWines(cab.id)}
+                            .filtered=${!!matches}
+                            .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                             .highlightWineId=${this._highlightWineId}
                             .removalHighlightIds=${this._removalHighlightIds}
                             @cell-click=${this._onCellClick}
@@ -2498,7 +2640,7 @@ export class WineCellarCard extends LitElement {
                                 ? html`<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                                 : html`<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                               <div class="wine-list-info">
-                                <div class="wine-list-name">${wine.name}</div>
+                                <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                 <div class="wine-list-meta">
                                   ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                                   ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2596,7 +2738,7 @@ export class WineCellarCard extends LitElement {
                           ? html`<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                           : html`<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                         <div class="wine-list-info">
-                          <div class="wine-list-name">${wine.name}</div>
+                          <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                           <div class="wine-list-meta">
                             ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                             ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2661,7 +2803,7 @@ export class WineCellarCard extends LitElement {
                                 }"
                               ></div>`}
                           <div class="wine-list-info">
-                            <div class="wine-list-name">${wine.name}</div>
+                            <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                             <div class="wine-list-meta">
                               ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                               ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -2802,7 +2944,7 @@ export class WineCellarCard extends LitElement {
         ` : nothing}
 
         <!-- Wine Detail Dialog -->
-        <wine-detail-dialog
+        <wine-detail-dialog .today=${this._today}
           .wine=${this._selectedWine}
           .hass=${this.hass}
           .cabinets=${this._cabinets}
@@ -2963,7 +3105,7 @@ export class WineCellarCard extends LitElement {
                                   ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3082,7 +3224,7 @@ export class WineCellarCard extends LitElement {
                                         ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                       </div>
                                       <div class="depth-slot-info">
-                                        <div class="depth-slot-name">${wine.name}</div>
+                                        <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                         <div class="depth-slot-meta">
                                           ${wine.vintage || t("card.nv")}
                                           ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3154,7 +3296,7 @@ export class WineCellarCard extends LitElement {
                                               ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                             </div>
                                             <div class="depth-slot-info">
-                                              <div class="depth-slot-name">${wine.name}</div>
+                                              <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                               <div class="depth-slot-meta">
                                                 ${wine.vintage || t("card.nv")}
                                                 ${wine.rating ? html` · ★${wine.rating}` : nothing}
@@ -3247,7 +3389,7 @@ export class WineCellarCard extends LitElement {
                                   ${dispClass ? html`<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : nothing}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? html` · ★${wine.rating}` : nothing}

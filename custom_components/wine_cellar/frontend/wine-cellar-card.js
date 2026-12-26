@@ -1672,6 +1672,23 @@ var scanner$4 = {
 // Keys are snake_case; values may use {placeholders} filled by t()/tn().
 // Plural strings are objects: { one: "...", other: "..." } used with tn().
 var search$4 = {
+    drink: "Drink now (D)",
+    hold: "Hold (H)",
+    current: "Drink this year",
+    overdue: "Overdue (P)",
+    meat: "Meat",
+    fish: "Fish",
+    cheese: "Cheese",
+    food: "Food pairings",
+    more_food: "More foods",
+    clear_food: "Clear food filter",
+    peak: "At peak now",
+    peak_range: "Best drinking period",
+    optimal_from: "From",
+    optimal_until: "Through",
+    peak_help: "Clear both dates to remove the period.",
+    peak_error: "Enter both dates with the end on or after the start.",
+    dishes: "Suggested dishes",
     placeholder: "Search wines...",
     clear: "Clear search",
 };
@@ -2616,6 +2633,23 @@ var scanner$3 = {
 // nl translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$3 = {
+    drink: "Nu drinken (D)",
+    hold: "Bewaren (H)",
+    current: "Dit jaar drinken",
+    overdue: "Over tijd (P)",
+    meat: "Vlees",
+    fish: "Vis",
+    cheese: "Kaas",
+    food: "Spijscombinaties",
+    more_food: "Meer gerechten",
+    clear_food: "Alle gerechten",
+    peak: "Nu op zijn best",
+    peak_range: "Beste drinkperiode",
+    optimal_from: "Van",
+    optimal_until: "Tot en met",
+    peak_help: "Wis beide datums om de periode te verwijderen.",
+    peak_error: "Vul beide datums in. De einddatum mag niet voor de begindatum liggen.",
+    dishes: "Aanbevolen gerechten",
     placeholder: "Wijnen zoeken...",
     clear: "Zoekopdracht wissen",
 };
@@ -3547,6 +3581,23 @@ var scanner$2 = {
 // fr translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$2 = {
+    drink: "À boire maintenant (D)",
+    hold: "À garder (H)",
+    current: "À boire cette année",
+    overdue: "Date dépassée (P)",
+    meat: "Viande",
+    fish: "Poisson",
+    cheese: "Fromage",
+    food: "Accords mets et vins",
+    more_food: "Autres mets",
+    clear_food: "Tous les mets",
+    peak: "À son apogée",
+    peak_range: "Période de dégustation optimale",
+    optimal_from: "Du",
+    optimal_until: "Au inclus",
+    peak_help: "Effacez les deux dates pour retirer la période.",
+    peak_error: "Indiquez les deux dates dans l’ordre chronologique.",
+    dishes: "Plats suggérés",
     placeholder: "Rechercher des vins...",
     clear: "Effacer la recherche",
 };
@@ -4478,6 +4529,23 @@ var scanner$1 = {
 // de translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search$1 = {
+    drink: "Jetzt trinkreif (D)",
+    hold: "Noch lagern (H)",
+    current: "Dieses Jahr trinken",
+    overdue: "Überfällig (P)",
+    meat: "Fleisch",
+    fish: "Fisch",
+    cheese: "Käse",
+    food: "Speisen",
+    more_food: "Weitere Speisen",
+    clear_food: "Alle Speisen",
+    peak: "Jetzt optimal",
+    peak_range: "Beste Trinkzeit",
+    optimal_from: "Von",
+    optimal_until: "Bis einschliesslich",
+    peak_help: "Beide Daten leeren, um den Zeitraum zu entfernen.",
+    peak_error: "Beide Daten eingeben. Das Ende darf nicht vor dem Beginn liegen.",
+    dishes: "Passende Gerichte",
     placeholder: "Weine suchen...",
     clear: "Suche löschen",
 };
@@ -5409,6 +5477,23 @@ var scanner = {
 // da translation of ../en/search.ts. Same keys and {placeholders};
 // translate values only. Missing keys fall back to English.
 var search = {
+    drink: "Drik nu (D)",
+    hold: "Gem (H)",
+    current: "Drik i år",
+    overdue: "Overskredet (P)",
+    meat: "Kød",
+    fish: "Fisk",
+    cheese: "Ost",
+    food: "Madparring",
+    more_food: "Flere retter",
+    clear_food: "Alle retter",
+    peak: "Bedst nu",
+    peak_range: "Bedste drikkeperiode",
+    optimal_from: "Fra",
+    optimal_until: "Til og med",
+    peak_help: "Ryd begge datoer for at fjerne perioden.",
+    peak_error: "Angiv begge datoer. Slutdatoen må ikke ligge før startdatoen.",
+    dishes: "Foreslåede retter",
     placeholder: "Søg i vine...",
     clear: "Ryd søgning",
 };
@@ -5690,6 +5775,7 @@ function buildHaystack(wine, extra) {
         wine.notes,
         wine.description,
         wine.food_pairings,
+        Array.isArray(wine.suggested_dishes) ? wine.suggested_dishes.join(" ") : "",
         wine.alcohol,
         wine.barcode,
         wine.drink_by,
@@ -5751,6 +5837,104 @@ function drinkByYear(wine) {
     }
     return null;
 }
+// A slot badge summarizes visible bottles, independent of their physical order.
+function rackDisposition(wines) {
+    return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+// Older imports can have categories in notes, followed by a separate dish list.
+// Match category tokens only, never arbitrary text in the tasting notes.
+const quickFoods = ["meat", "fish", "cheese"];
+const foodAliases = {
+    meat: ["meat", "fleisch", "viande", "vlees", "kød", "red meat", "rotes fleisch"],
+    fish: ["fish", "fisch", "poisson", "vis", "fisk", "fatty fish", "lean fish", "süsswasserfisch"],
+    cheese: ["cheese", "käse", "fromage", "kaas", "ost", "hartkäse", "frischkäse",
+        "ziegenkäse", "blauschimmelkäse", "hard cheese", "mature and hard cheese", "soft cheese"],
+    poultry: ["poultry", "geflügel", "volaille", "gevogelte", "fjerkræ", "chicken", "poulet"],
+    beef: ["beef", "rind", "rindfleisch", "boeuf", "bœuf", "rundvlees", "oksekød"],
+    pork: ["pork", "schwein", "porc", "varkensvlees", "svinekød"],
+    veal: ["veal", "kalb", "veau", "kalfsvlees", "kalvekød"],
+    lamb: ["lamb", "lamm", "agneau", "lam"],
+    game: ["game", "wild", "gibier", "vildt"],
+    vegetarian: ["vegetarian", "vegetarisch", "végétarien", "vegetarisk"],
+    seafood: ["seafood", "shellfish", "meeresfrüchte", "fruits de mer", "zeevruchten", "skaldyr"],
+    grill: ["grill", "bbq", "barbecue", "grillades"],
+    dessert: ["dessert", "desserts", "nagerecht"],
+    aperitif: ["apéro", "aperitif", "apéritif"],
+};
+const aliases = new Map(Object.entries(foodAliases).flatMap(([key, values]) => values.map((value) => [normalizeText(value), key])));
+function foodTags(wine) {
+    const tags = new Map();
+    const legacy = String(wine.notes || "").match(/(?:^|\n)Kategorien:\s*([^\n.]+)/i)?.[1];
+    const source = legacy || (typeof wine.food_pairings === "string" ? wine.food_pairings : "");
+    for (const part of source.split(/[,;()•/]/)) {
+        const label = part.trim();
+        if (!label)
+            continue;
+        const token = normalizeText(label);
+        const key = aliases.get(token) || token;
+        tags.set(key, label);
+        if (["beef", "veal", "pork", "poultry", "lamb", "game"].includes(key)) {
+            tags.set("meat", "Meat");
+        }
+    }
+    return tags;
+}
+function foodFacets(wines) {
+    const facets = new Map();
+    for (const wine of wines) {
+        for (const [key, label] of foodTags(wine)) {
+            const previous = facets.get(key);
+            if (previous)
+                previous.count++;
+            else
+                facets.set(key, { label, count: 1 });
+        }
+    }
+    return facets;
+}
+// ISO calendar dates use the local day, including both boundaries. Parsing a
+// bare YYYY-MM-DD as an instant would shift it a day in some time zones.
+function localDay(now = new Date()) {
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")].join("-");
+}
+function untilTomorrow(now) {
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    return next.getTime() - now.getTime();
+}
+function validDay(value) {
+    return typeof value === "string" && /^[12]\d{3}-\d{2}-\d{2}$/.test(value)
+        && localDay(new Date(value + "T12:00:00")) === value;
+}
+function validPeak(wine) {
+    const { optimal_from: from, optimal_until: until } = wine;
+    return (!from && !until) || (validDay(from) && validDay(until) && from <= until);
+}
+function peakPeriod(wine, today) {
+    const { optimal_from: from, optimal_until: until } = wine;
+    if (wine.type === "spirit" || !from || !until || !validPeak(wine))
+        return null;
+    return { from, until, active: from <= today && today <= until };
+}
+function groupRackWines(wines, today) {
+    const year = Number(today.slice(0, 4));
+    const groups = {
+        drink: [], hold: [], overdue: [], current: [], peak: [],
+    };
+    for (const wine of wines) {
+        if (wine.disposition === "D")
+            groups.drink.push(wine);
+        if (wine.disposition === "H")
+            groups.hold.push(wine);
+        if (wine.disposition === "P")
+            groups.overdue.push(wine);
+        if (peakPeriod(wine, today)?.active)
+            groups.peak.push(wine);
+        if (drinkByYear(wine) === year)
+            groups.current.push(wine);
+    }
+    return groups;
+}
 // Wines with no drink-by data sort to the bottom in *both* directions —
 // otherwise an ascending sort buries the urgent bottles under every wine
 // that was never analyzed.
@@ -5783,6 +5967,49 @@ function collectFacet(wines, pick) {
         }
     }
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+function renderPeak(wine, today) {
+    const peak = peakPeriod(wine, today);
+    if (!peak)
+        return A;
+    const format = (day) => new Date(day + "T12:00:00").toLocaleDateString(getLanguage());
+    return b `<small class="peak-period" style="display:block;white-space:normal">
+    <strong>${peak.active ? "★ " + t("search.peak") : t("search.peak_range")}</strong>
+    · ${format(peak.from)} – ${format(peak.until)}
+  </small>`;
+}
+function renderPeakEditor(wine, update) {
+    if (wine.type === "spirit")
+        return A;
+    return b `
+    <fieldset style="min-width:0;border:1px solid var(--wc-border);border-radius:10px;margin:12px 0">
+      <legend>${t("search.peak_range")}</legend>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:8px">
+        ${["optimal_from", "optimal_until"].map((key) => b `
+          <div class="form-group" style="min-width:0">
+            <label>${t(`search.${key}`)}
+              <input type="date" min="1000-01-01" max="2999-12-31" style="min-width:0;box-sizing:border-box;width:100%"
+                .value=${wine[key] === "invalid" ? E : wine[key] || ""}
+                @input=${(event) => {
+        const input = event.target;
+        update(key, input.validity.badInput ? "invalid" : input.value || null);
+    }} />
+            </label>
+          </div>
+        `)}
+      </div>
+      <small role="status">${t(validPeak(wine) ? "search.peak_help" : "search.peak_error")}</small>
+    </fieldset>
+  `;
+}
+function renderSuggestions(wine) {
+    return b `
+    ${Array.isArray(wine.suggested_dishes) && wine.suggested_dishes.length ? b `
+      <strong>${t("search.dishes")}</strong>
+      <ul>${wine.suggested_dishes.map((dish) => b `<li>${dish}</li>`)}</ul>
+    ` : A}
+  `;
 }
 
 // A bin's real capacity: for a box row the sum of its boxes, otherwise the
@@ -6663,6 +6890,8 @@ ArrangementDialog = __decorate([
 let CabinetGrid = class CabinetGrid extends i {
     constructor() {
         super(...arguments);
+        this.today = localDay();
+        this.filtered = false;
         this.wines = [];
         // Set briefly by "locate" so the bottle is marked on the rack drawing too,
         // not just in the side panel's slot list.
@@ -6696,7 +6925,17 @@ let CabinetGrid = class CabinetGrid extends i {
             .filter((w) => w.cabinet_id === this.cabinet.id && w.zone === `storage-${row}`)
             .sort((a, b) => (a.depth || 0) - (b.depth || 0));
     }
+    // Filtered cells omit occupants, so never offer placement or reordering.
+    _showMatches(wines) {
+        if (wines.length) {
+            this.dispatchEvent(new CustomEvent("rack-matches", {
+                detail: wines, bubbles: true, composed: true,
+            }));
+        }
+    }
     _onCellClick(row, col, wine, wineCount = 0, cabinetDepth = 1, wines = []) {
+        if (this.filtered)
+            return this._showMatches(wines);
         this.dispatchEvent(new CustomEvent("cell-click", {
             detail: {
                 cabinet: this.cabinet,
@@ -6712,6 +6951,8 @@ let CabinetGrid = class CabinetGrid extends i {
         }));
     }
     _onZoneClick(wine, zone = "bottom") {
+        if (this.filtered)
+            return this._showMatches(wine ? [wine] : this.wines.filter((w) => w.zone === zone));
         this.dispatchEvent(new CustomEvent("zone-click", {
             detail: {
                 cabinet: this.cabinet,
@@ -6723,6 +6964,8 @@ let CabinetGrid = class CabinetGrid extends i {
         }));
     }
     _onZoneContainerClick(zone, storageRow) {
+        if (this.filtered)
+            return this._showMatches(this.wines.filter((w) => w.zone === zone));
         this.dispatchEvent(new CustomEvent("zone-container-click", {
             detail: {
                 cabinet: this.cabinet,
@@ -6746,6 +6989,8 @@ let CabinetGrid = class CabinetGrid extends i {
         return brightMap[hex] || hex;
     }
     _onTouchStart(wine) {
+        if (this.filtered)
+            return;
         this._longPressTimer = window.setTimeout(() => {
             this._longPressTimer = null;
             this.dispatchEvent(new CustomEvent("wine-longpress", {
@@ -6769,6 +7014,8 @@ let CabinetGrid = class CabinetGrid extends i {
     }
     // --- Drag and drop ---
     _onDragStart(e, wine, row, col, zone) {
+        if (this.filtered)
+            return e.preventDefault();
         if (!e.dataTransfer)
             return;
         e.dataTransfer.setData("text/plain", JSON.stringify({
@@ -6786,6 +7033,8 @@ let CabinetGrid = class CabinetGrid extends i {
         this._dragOverCell = null;
     }
     _onDragOver(e, key) {
+        if (this.filtered)
+            return;
         e.preventDefault();
         if (e.dataTransfer)
             e.dataTransfer.dropEffect = "move";
@@ -6795,6 +7044,8 @@ let CabinetGrid = class CabinetGrid extends i {
         this._dragOverCell = null;
     }
     _onDrop(e, targetRow, targetCol, targetZone, targetWine) {
+        if (this.filtered)
+            return;
         e.preventDefault();
         this._dragOverCell = null;
         if (!e.dataTransfer)
@@ -6890,7 +7141,7 @@ let CabinetGrid = class CabinetGrid extends i {
               class="zone-bottle ${this._dragOverCell === bottleKey ? "drag-over" : ""} ${wine.id === this.highlightWineId ? "locate-highlight" : ""} ${this.removalHighlightIds.includes(wine.id) ? "removal-highlight" : ""}"
               style="background: ${WINE_TYPE_COLORS[wine.type] || WINE_TYPE_COLORS.red}"
               data-wine-id="${wine.id}"
-              draggable="true"
+              draggable=${this.filtered ? "false" : "true"}
               @click=${(e) => {
                 e.stopPropagation();
                 this._onZoneClick(wine, zoneId);
@@ -6905,6 +7156,7 @@ let CabinetGrid = class CabinetGrid extends i {
               @touchmove=${() => this._onTouchMove()}
               title="${wine.name} (${wine.vintage || t("grid.nv")})"
             >
+              ${this._peakStar([wine])}
               ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
               ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
             </div>
@@ -6926,6 +7178,7 @@ let CabinetGrid = class CabinetGrid extends i {
             return {
                 size: boxSize,
                 start,
+                wines: boxWines,
                 wineCount: boxWines.length,
                 hasHighlight: !!this.highlightWineId && boxWines.some((w) => w.id === this.highlightWineId),
                 hasRemoval: this.removalHighlightIds.length > 0 &&
@@ -6943,6 +7196,7 @@ let CabinetGrid = class CabinetGrid extends i {
           ${boxSegments.map((seg) => b `
             <div class="zone-box-item ${seg.wineCount > 0 ? "has-wine" : ""} ${seg.hasHighlight ? "locate-highlight" : ""} ${seg.hasRemoval ? "removal-highlight" : ""}">
               <div class="zone-box-shape">
+                ${this._peakStar(seg.wines)}
                 <div class="box-lid"></div>
                 <div class="box-body"><span class="box-count">${seg.wineCount}/${seg.size}</span></div>
               </div>
@@ -6952,6 +7206,11 @@ let CabinetGrid = class CabinetGrid extends i {
         </div>
       </div>
     `;
+    }
+    _peakStar(wines) {
+        return wines.some((wine) => peakPeriod(wine, this.today)?.active)
+            ? b `<span class="peak-star" role="img" aria-label=${t("search.peak")} title=${t("search.peak")}>★</span>`
+            : A;
     }
     _renderGridRow(row, width) {
         const cabinetDepth = this.cabinet.depth || 1;
@@ -6968,7 +7227,7 @@ let CabinetGrid = class CabinetGrid extends i {
             const bgColor = frontWine
                 ? WINE_TYPE_COLORS[frontWine.type] || WINE_TYPE_COLORS.red
                 : "transparent";
-            const disp = frontWine?.disposition || "";
+            const disp = rackDisposition(wines);
             const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
             const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
             const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -6981,7 +7240,7 @@ let CabinetGrid = class CabinetGrid extends i {
             <div
               class="cell ${frontWine ? "filled" : "empty"} ${isDragOver ? "drag-over" : ""} ${isHighlighted ? "locate-highlight" : ""} ${isRemovalCandidate ? "removal-highlight" : ""}"
               style=${frontWine ? `background: ${bgColor}; --bottle-type-color: ${ringColor}` : ""}
-              draggable=${frontWine ? "true" : "false"}
+              draggable=${frontWine && !this.filtered ? "true" : "false"}
               @click=${() => this._onCellClick(row, col, frontWine, wineCount, cabinetDepth, wines)}
               @touchstart=${frontWine ? () => this._onTouchStart(frontWine) : A}
               @touchend=${frontWine ? () => this._onTouchEnd() : A}
@@ -6993,11 +7252,12 @@ let CabinetGrid = class CabinetGrid extends i {
               @drop=${(e) => this._onDrop(e, row, col)}
               title=${frontWine
                 ? `${frontWine.name} (${frontWine.vintage || t("grid.nv")})${frontWine.rating ? ` ★${frontWine.rating}` : ""}${wineCount > 1 ? ` ${t("grid.depth_tooltip", { count: wineCount, depth: cabinetDepth })}` : ""}`
-                : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
+                : this.filtered ? "" : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
             >
               ${frontWine
                 ? b `
                     ${frontWine.image_url ? b `<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : A}
+                    ${this._peakStar(wines)}
                     <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
                     ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
                     ${ratingDisplay ? b `<span class="rating-badge">★${ratingDisplay}</span>` : A}
@@ -7042,7 +7302,7 @@ let CabinetGrid = class CabinetGrid extends i {
         const bgColor = frontWine
             ? WINE_TYPE_COLORS[frontWine.type] || WINE_TYPE_COLORS.red
             : "transparent";
-        const disp = frontWine?.disposition || "";
+        const disp = rackDisposition(wines);
         const dispClass = disp === "D" ? "drink" : disp === "H" ? "hold" : disp === "P" ? "past" : "";
         const ratingDisplay = frontWine?.rating ? frontWine.rating.toFixed(1) : "";
         const ringColor = frontWine ? this._brightenColor(bgColor) : "";
@@ -7052,7 +7312,7 @@ let CabinetGrid = class CabinetGrid extends i {
       <div
         class="cell ${frontWine ? "filled" : "empty"} ${isDragOver ? "drag-over" : ""}"
         style=${frontWine ? `background: ${bgColor}; --bottle-type-color: ${ringColor}` : ""}
-        draggable=${frontWine ? "true" : "false"}
+        draggable=${frontWine && !this.filtered ? "true" : "false"}
         @click=${() => this._onCellClick(row, col, frontWine, wineCount, cabinetDepth, wines)}
         @touchstart=${frontWine ? () => this._onTouchStart(frontWine) : A}
         @touchend=${frontWine ? () => this._onTouchEnd() : A}
@@ -7064,11 +7324,12 @@ let CabinetGrid = class CabinetGrid extends i {
         @drop=${(e) => this._onDrop(e, row, col)}
         title=${frontWine
             ? `${frontWine.name} (${frontWine.vintage || t("grid.nv")})${frontWine.rating ? ` ★${frontWine.rating}` : ""}${wineCount > 1 ? ` ${t("grid.depth_tooltip", { count: wineCount, depth: cabinetDepth })}` : ""}`
-            : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
+            : this.filtered ? "" : t("grid.empty_cell_title", { row: row + 1, col: col + 1 })}
       >
         ${frontWine
             ? b `
               ${frontWine.image_url ? b `<img class="wine-thumb" src="${frontWine.image_url}" alt="" />` : A}
+              ${this._peakStar(wines)}
               <span class="bottle-label">${frontWine.vintage || t("grid.nv")}</span>
               ${dispClass ? b `<span class="disposition ${dispClass}">${disp}</span>` : A}
               ${ratingDisplay ? b `<span class="rating-badge">★${ratingDisplay}</span>` : A}
@@ -7110,13 +7371,13 @@ let CabinetGrid = class CabinetGrid extends i {
     render() {
         const { rows, cols } = this.cabinet;
         const storageRows = this._getStorageRowSet();
-        const hasGridRows = Array.from({ length: rows }, (_, row) => row).some((row) => !storageRows.has(row));
+        const canReorder = !this.filtered && Array.from({ length: rows }, (_, row) => row).some((row) => !storageRows.has(row));
         return b `
       <div class="cabinet">
         <div
-          class="cabinet-name ${hasGridRows ? "clickable" : ""}"
-          @click=${hasGridRows ? () => this._onRackClick() : A}
-          title=${hasGridRows ? t("grid.rack_title") : ""}
+          class="cabinet-name ${canReorder ? "clickable" : ""}"
+          @click=${canReorder ? () => this._onRackClick() : A}
+          title=${canReorder ? t("grid.rack_title") : ""}
         >${this.cabinet.name}</div>
         <div class="grid-inner" style="--wc-cols: ${cols}">
           ${Array.from({ length: rows }, (_, row) => storageRows.has(row)
@@ -7137,7 +7398,7 @@ let CabinetGrid = class CabinetGrid extends i {
                     <div
                       class="zone-bottle"
                       style="background: ${WINE_TYPE_COLORS[wine.type] || WINE_TYPE_COLORS.red}"
-                      draggable="true"
+                      draggable=${this.filtered ? "false" : "true"}
                       @click=${(e) => {
                 e.stopPropagation();
                 this._onZoneClick(wine);
@@ -7146,6 +7407,7 @@ let CabinetGrid = class CabinetGrid extends i {
                       @dragend=${(e) => this._onDragEnd(e)}
                       title="${wine.name}"
                     >
+                      ${this._peakStar([wine])}
                       ${wine.vintage ? wine.vintage.toString().slice(-2) : t("grid.nv")}
                     </div>
                   `)}
@@ -7260,6 +7522,11 @@ CabinetGrid.styles = [
         min-width: 18px;
         z-index: 1;
         container-type: inline-size;
+      }
+
+      :host([filtered]) .cell.empty {
+        opacity: 0.3;
+        pointer-events: none;
       }
 
       .cell.empty {
@@ -7415,6 +7682,24 @@ CabinetGrid.styles = [
       .cell.filled:hover .rating-badge {
         display: block;
       }
+
+      .peak-star {
+        position: absolute;
+        top: 0;
+        right: 0;
+        z-index: 4;
+        background: #382910;
+        color: #ffd45c;
+        border-radius: 50%;
+        font-size: 11px;
+        line-height: 1.25;
+        width: 1.25em;
+        text-align: center;
+        pointer-events: none;
+      }
+
+      .zone-box-shape { position: relative; }
+      .cell .peak-star { font-size: clamp(8px, 22cqi, 15px); }
 
       .cell .depth-badge {
         position: absolute;
@@ -7716,6 +8001,12 @@ CabinetGrid.styles = [
 __decorate([
     n({ attribute: false })
 ], CabinetGrid.prototype, "cabinet", void 0);
+__decorate([
+    n({ type: String })
+], CabinetGrid.prototype, "today", void 0);
+__decorate([
+    n({ type: Boolean, reflect: true })
+], CabinetGrid.prototype, "filtered", void 0);
 __decorate([
     n({ attribute: false })
 ], CabinetGrid.prototype, "wines", void 0);
@@ -8245,6 +8536,7 @@ LabelCamera = __decorate([
 let WineDetailDialog = class WineDetailDialog extends i {
     constructor() {
         super(...arguments);
+        this.today = localDay();
         this.wine = null;
         this.cabinets = [];
         this.open = false;
@@ -8300,6 +8592,10 @@ let WineDetailDialog = class WineDetailDialog extends i {
             retail_price: this.wine.retail_price,
             purchase_date: this.wine.purchase_date || "",
             drink_by: this.wine.drink_by || "",
+            ...(this.mode === "cellar" ? {
+                optimal_from: this.wine.optimal_from,
+                optimal_until: this.wine.optimal_until,
+            } : {}),
             notes: this.wine.notes || "",
             alcohol: this.wine.alcohol || "",
         };
@@ -8327,9 +8623,21 @@ let WineDetailDialog = class WineDetailDialog extends i {
         const wineId = this.wine?.id ?? "";
         if (!this.wine || !this.hass)
             return;
+        if (this._editData.type !== "spirit" && !validPeak(this._editData))
+            return;
         this._saving = true;
         try {
             const updates = { ...this._editData };
+            if (this.mode === "cellar") {
+                if (updates.type === "spirit" && (this.wine.optimal_from || this.wine.optimal_until)) {
+                    updates.optimal_from = updates.optimal_until = null;
+                }
+                else if (updates.type === "spirit" ||
+                    (updates.optimal_from === this.wine.optimal_from && updates.optimal_until === this.wine.optimal_until)) {
+                    delete updates.optimal_from;
+                    delete updates.optimal_until;
+                }
+            }
             // Convert empty strings to null for numeric fields
             if (updates.vintage === "" || updates.vintage === null)
                 updates.vintage = null;
@@ -8750,6 +9058,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
           </div>
         </div>
 
+        ${this.mode === "cellar" ? renderPeakEditor(d, (key, value) => this._updateEditField(key, value)) : A}
         <div class="form-group">
           <label>${t("detail.field.notes")}</label>
           <textarea .value=${d.notes}
@@ -8759,7 +9068,7 @@ let WineDetailDialog = class WineDetailDialog extends i {
 
       <div class="edit-actions">
         <button class="btn btn-outline" @click=${this._cancelEditingFields}>${t("common.cancel")}</button>
-        <button class="btn btn-primary" ?disabled=${this._saving} @click=${this._saveFields}>
+        <button class="btn btn-primary" ?disabled=${this._saving || (d.type !== "spirit" && !validPeak(d))} @click=${this._saveFields}>
           ${this._saving ? t("common.saving") : t("common.save")}
         </button>
       </div>
@@ -8953,11 +9262,13 @@ let WineDetailDialog = class WineDetailDialog extends i {
                     `
                 : A}
 
+                ${renderPeak(wine, this.today)}
                 <!-- Description -->
                 ${wine.description
                 ? b `<div class="wine-description">${wine.description}</div>`
                 : A}
 
+                ${renderSuggestions(wine)}
                 <!-- Info chips (grape, food, alcohol, etc.) -->
                 ${wine.food_pairings || wine.alcohol || wine.grape_variety
                 ? b `
@@ -9398,6 +9709,13 @@ WineDetailDialog.styles = [
         color: #f5a623;
       }
 
+      .peak-period {
+        background: var(--wc-hover);
+        padding: 10px 20px;
+        color: var(--wc-text);
+        font-size: 0.95em;
+      }
+
       .drink-by-banner {
         display: flex;
         align-items: center;
@@ -9720,6 +10038,9 @@ WineDetailDialog.styles = [
       }
     `,
 ];
+__decorate([
+    n({ type: String })
+], WineDetailDialog.prototype, "today", void 0);
 __decorate([
     n({ attribute: false })
 ], WineDetailDialog.prototype, "wine", void 0);
@@ -10286,6 +10607,10 @@ let AddWineDialog = class AddWineDialog extends i {
                     retail_price: r.estimated_price || null,
                     ai_ratings: r.ai_ratings || null,
                     notes: r.notes || "",
+                    food_pairings: r.food_pairings || "",
+                    suggested_dishes: r.suggested_dishes,
+                    optimal_from: r.optimal_from,
+                    optimal_until: r.optimal_until,
                     barcode: r.barcode || this._wineData.barcode || "",
                     image_url: thumbUrl,
                     back_image_url: backThumbUrl,
@@ -10318,6 +10643,10 @@ let AddWineDialog = class AddWineDialog extends i {
     }
     _updateField(field, value) {
         this._wineData = { ...this._wineData, [field]: value };
+        if (field === "type" && value === "spirit") {
+            delete this._wineData.optimal_from;
+            delete this._wineData.optimal_until;
+        }
     }
     _zoneUsage(sr) {
         const cabinet = this.cabinets.find((c) => c.id === this._wineData.cabinet_id);
@@ -10378,6 +10707,8 @@ let AddWineDialog = class AddWineDialog extends i {
         this._quantity = Math.max(1, Math.min(max, Math.round(value) || 1));
     }
     async _addWine() {
+        if (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))
+            return;
         this._loading = true;
         try {
             if (this.buyListMode) {
@@ -10763,6 +11094,11 @@ let AddWineDialog = class AddWineDialog extends i {
           </div>
         </div>
 
+        ${this._wineData.food_pairings ? b `
+          <p><strong>${t("search.food")}</strong> · ${this._wineData.food_pairings}</p>
+        ` : A}
+        ${this.buyListMode ? A : renderPeakEditor(this._wineData, (key, value) => this._updateField(key, value))}
+        ${renderSuggestions(this._wineData)}
         <div class="form-group">
           <label>${t("addWine.field.notes")}</label>
           <textarea
@@ -10800,7 +11136,7 @@ let AddWineDialog = class AddWineDialog extends i {
         <button
           class="btn btn-primary"
           @click=${() => this._goToStep(this.buyListMode ? "confirm" : "location")}
-          ?disabled=${!this._wineData.name}
+          ?disabled=${!this._wineData.name || (!this.buyListMode && this._wineData.type !== "spirit" && !validPeak(this._wineData))}
         >
           ${t("common.next")} →
         </button>
@@ -17147,6 +17483,9 @@ let WineCellarCard = class WineCellarCard extends i {
         this._stats = null;
         this._activeTab = "all";
         this._searchQuery = "";
+        this._foodFilter = "";
+        this._drinkFilter = null;
+        this._matchIds = [];
         this._searchFilter = "all";
         this._selectedWine = null;
         this._showDetail = false;
@@ -17228,10 +17567,23 @@ let WineCellarCard = class WineCellarCard extends i {
         this._highlightWineId = null;
         this._confirmZoneSort = false;
         this._zoneSorting = false;
+        this._today = localDay();
+        this._syncDay = () => {
+            window.clearTimeout(this._dayTimer);
+            const now = new Date();
+            this._today = localDay(now);
+            this._dayTimer = window.setTimeout(this._syncDay, untilTomorrow(now));
+        };
     }
     // The language is set before every render, from the card's `language`
     // option or the HA user's language, so every child renders in it too.
     willUpdate(changed) {
+        if ((this._drinkFilter || this._foodFilter) && (this._movingWine || this._copiedWine || this._removalFocusVid)) {
+            this._foodFilter = "";
+            this._drinkFilter = null;
+            this._searchQuery = "";
+            this._searchFilter = "all";
+        }
         if (changed.has("hass") || changed.has("_config")) {
             const before = getLanguage();
             setLanguage(this._config?.language || this.hass?.locale?.language || this.hass?.language);
@@ -17275,11 +17627,15 @@ let WineCellarCard = class WineCellarCard extends i {
     }
     connectedCallback() {
         super.connectedCallback();
+        this._syncDay();
+        document.addEventListener("visibilitychange", this._syncDay);
         this._loadData();
         this._subscribeToUpdates();
     }
     disconnectedCallback() {
         super.disconnectedCallback();
+        window.clearTimeout(this._dayTimer);
+        document.removeEventListener("visibilitychange", this._syncDay);
         // Invalidates any subscription still being set up.
         this._connectionGeneration++;
         this._unsubscribe?.();
@@ -17413,7 +17769,10 @@ let WineCellarCard = class WineCellarCard extends i {
     _getFilteredWines() {
         let wines = [...this._wines];
         // Filter by active tab (cabinet)
-        if (this._activeTab !== "all") {
+        if (this._activeTab === "unassigned") {
+            wines = this._getUnassignedWines();
+        }
+        else if (this._activeTab !== "all") {
             wines = wines.filter((w) => w.cabinet_id === this._activeTab);
         }
         // Filter by wine type
@@ -17918,6 +18277,8 @@ let WineCellarCard = class WineCellarCard extends i {
         // bottle's own rack.
         this._searchQuery = "";
         this._searchFilter = "all";
+        this._foodFilter = "";
+        this._drinkFilter = null;
         this._activeTab = loc.cabinet.id;
         // Mark the bottle on the rack drawing regardless of whether a side panel
         // opens — for a plain bottom-zone bottle the drawing is the only place it
@@ -18349,6 +18710,9 @@ let WineCellarCard = class WineCellarCard extends i {
                     notes: this._copiedWine.notes,
                     description: this._copiedWine.description,
                     food_pairings: this._copiedWine.food_pairings,
+                    suggested_dishes: this._copiedWine.suggested_dishes,
+                    optimal_from: this._copiedWine.optimal_from,
+                    optimal_until: this._copiedWine.optimal_until,
                     alcohol: this._copiedWine.alcohol,
                     ratings_count: this._copiedWine.ratings_count,
                     cabinet_id: cabinetId,
@@ -18747,12 +19111,25 @@ let WineCellarCard = class WineCellarCard extends i {
         this._searchQuery = e.detail.query;
         this._searchFilter = e.detail.filter;
     }
-    _getCabinetWines(cabinetId) {
-        return this._wines.filter((w) => w.cabinet_id === cabinetId);
+    async _onRackMatches(e) {
+        if (e.detail.length === 1)
+            return this._openMatch(e.detail[0]);
+        this._matchIds = e.detail.map((wine) => wine.id);
+        await this.updateComplete;
+        this.shadowRoot?.querySelector(".rack-matches")?.showModal();
     }
-    _getUnassignedWines() {
+    _openMatch(wine) {
+        this._matchIds = [];
+        this._selectedWine = wine;
+        this._detailMode = "cellar";
+        this._showDetail = true;
+    }
+    _getCabinetWines(cabinetId, wines = this._wines) {
+        return wines.filter((w) => w.cabinet_id === cabinetId);
+    }
+    _getUnassignedWines(wines = this._wines) {
         const cabinetIds = new Set(this._cabinets.map((c) => c.id));
-        return this._wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
+        return wines.filter((w) => !w.cabinet_id || !cabinetIds.has(w.cabinet_id));
     }
     render() {
         if (this._loading) {
@@ -18764,8 +19141,23 @@ let WineCellarCard = class WineCellarCard extends i {
         }
         const title = this._config?.title || "Cork Dork";
         const filteredWines = this._getFilteredWines();
-        const isSearching = !!(this._searchQuery || this._searchFilter !== "all");
-        const unassignedWines = this._getUnassignedWines();
+        const canFilter = this._activeTab !== "buy-list" && !this._movingWine && !this._copiedWine && !this._removalFocusVid;
+        const food = canFilter ? this._foodFilter : "";
+        const drink = canFilter ? this._drinkFilter : null;
+        const paired = food ? filteredWines.filter((w) => foodTags(w).has(food)) : filteredWines;
+        const groups = groupRackWines(paired, this._today);
+        const matches = drink ? groups[drink] : food ? paired : null;
+        const facets = foodFacets(drink ? groupRackWines(filteredWines, this._today)[drink] : filteredWines);
+        if (food && !facets.has(food)) {
+            // Keep the active category visible even when a second filter removes its last match.
+            const label = foodFacets(this._wines).get(food)?.label ?? food;
+            facets.set(food, { label, count: 0 });
+        }
+        const extra = [...facets].filter(([key]) => !quickFoods.some((q) => q === key))
+            .sort((a, b) => a[1].label.localeCompare(b[1].label));
+        const isSearching = !matches && !!(this._searchQuery || this._searchFilter !== "all");
+        const allUnassigned = this._getUnassignedWines();
+        const unassignedWines = matches ? this._getUnassignedWines(matches) : allUnassigned;
         const showGrid = !isSearching && this._activeTab !== "buy-list" && this._activeTab !== "unassigned" && (this._activeTab === "all" || this._cabinets.some((c) => c.id === this._activeTab));
         const showBuyList = this._activeTab === "buy-list" && !isSearching;
         const showUnassigned = this._activeTab === "unassigned" && !isSearching;
@@ -18935,14 +19327,14 @@ let WineCellarCard = class WineCellarCard extends i {
                 (${this._getCabinetWines(cab.id).length})
               </button>
             `)}
-          ${unassignedWines.length > 0
+          ${allUnassigned.length > 0
             ? b `
                 <button
                   class="tab ${this._activeTab === "unassigned" ? "active" : ""}"
                   @click=${() => (this._activeTab = "unassigned")}
                   style="${this._activeTab !== "unassigned" ? "border-color: #e65100; color: #e65100;" : ""}"
                 >
-                  ${t("card.tabs.unassigned", { count: unassignedWines.length })}
+                  ${t("card.tabs.unassigned", { count: allUnassigned.length })}
                 </button>
               `
             : A}
@@ -18973,6 +19365,50 @@ let WineCellarCard = class WineCellarCard extends i {
           .filter=${this._searchFilter}
           @search-change=${this._onSearch}
         ></wine-search-bar>
+        ${canFilter ? b `
+          <div class="drink-filters">
+            ${["drink", "hold", "overdue", "current", "peak"].map((key) => b `
+              <button data-status=${key} class="tab ${this._drinkFilter === key ? "active" : ""}"
+                aria-pressed=${this._drinkFilter === key}
+                @click=${() => { this._drinkFilter = this._drinkFilter === key ? null : key; }}>
+                ${t(`search.${key}`)} (${groups[key].length})
+              </button>
+            `)}
+          </div>
+          <div class="drink-filters" role="group" aria-label=${t("search.food")}>
+            ${quickFoods.map((key) => b `
+              <button class="tab ${food === key ? "active" : ""}" aria-pressed=${food === key}
+                @click=${() => { this._foodFilter = food === key ? "" : key; }}>
+                ${t(`search.${key}`)} (${facets.get(key)?.count ?? 0})
+              </button>
+            `)}
+            <select class="tab" aria-label=${t("search.more_food")} style="max-width:100%; color:var(--wc-text); background:var(--wc-bg)"
+              @change=${(e) => { this._foodFilter = e.target.value; }}>
+              <option value="" .selected=${!extra.some(([key]) => key === food)}>${t("search.more_food")}</option>
+              ${extra.map(([key, item]) => b `
+                <option value=${key} .selected=${food === key}>${item.label} (${item.count})</option>
+              `)}
+            </select>
+            ${food ? b `<button class="tab active" @click=${() => { this._foodFilter = ""; }}>
+              ${t("search.clear_food")} ×
+            </button>` : A}
+            ${matches?.length === 0 ? b `<span role="status">${t("card.no_matches")}</span>` : A}
+          </div>
+        ` : A}
+        ${matches && this._matchIds.length ? b `
+          <dialog class="rack-matches" aria-label=${drink ? t(`search.${drink}`) : t("search.food")}
+            @close=${() => { this._matchIds = []; }}>
+            ${matches.filter((w) => this._matchIds.includes(w.id))
+            .sort((a, b) => (a.depth || 0) - (b.depth || 0))
+            .map((wine) => b `
+                <button class="tab" @click=${() => this._openMatch(wine)}>
+                  ${this._getDepthLabel(wine.depth || 0)} · ${wine.name} ${wine.vintage || ""}
+                  ${renderPeak(wine, this._today)}
+                </button>
+              `)}
+            <button class="tab active" @click=${() => { this._matchIds = []; }}>${t("common.close")}</button>
+          </dialog>
+        ` : A}
 
         <!-- Cabinet grids -->
         ${Object.keys(this._pendingRemovals).length > 0 || this._vivinoConflicts.length > 0 ? b `
@@ -19036,13 +19472,14 @@ let WineCellarCard = class WineCellarCard extends i {
         ` : A}
         ${showGrid
             ? b `
-              <div class="cabinets-row" style=${this._cabinetColumnsStyle()}>
+              <div class="cabinets-row" @rack-matches=${this._onRackMatches} style=${this._cabinetColumnsStyle()}>
                 ${this._activeTab === "all"
                 ? this._cabinets.map((cab) => b `
-                        <cabinet-grid
+                        <cabinet-grid .today=${this._today}
                           style=${cabinetPlacement(cab)}
                           .cabinet=${cab}
-                          .wines=${this._getCabinetWines(cab.id)}
+                          .filtered=${!!matches}
+                          .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                           .highlightWineId=${this._highlightWineId}
                           .removalHighlightIds=${this._removalHighlightIds}
                           @cell-click=${this._onCellClick}
@@ -19059,9 +19496,10 @@ let WineCellarCard = class WineCellarCard extends i {
                 : this._cabinets
                     .filter((c) => c.id === this._activeTab)
                     .map((cab) => b `
-                          <cabinet-grid
+                          <cabinet-grid .today=${this._today}
                             .cabinet=${cab}
-                            .wines=${this._getCabinetWines(cab.id)}
+                            .filtered=${!!matches}
+                            .wines=${this._getCabinetWines(cab.id, matches ?? this._wines)}
                             .highlightWineId=${this._highlightWineId}
                             .removalHighlightIds=${this._removalHighlightIds}
                             @cell-click=${this._onCellClick}
@@ -19100,7 +19538,7 @@ let WineCellarCard = class WineCellarCard extends i {
                         ? b `<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                         : b `<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                               <div class="wine-list-info">
-                                <div class="wine-list-name">${wine.name}</div>
+                                <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                 <div class="wine-list-meta">
                                   ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                                   ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19198,7 +19636,7 @@ let WineCellarCard = class WineCellarCard extends i {
                     ? b `<img class="wine-list-thumb" src="${wine.image_url}" alt="" />`
                     : b `<div class="wine-list-dot" style="background: ${typeColor}"></div>`}
                         <div class="wine-list-info">
-                          <div class="wine-list-name">${wine.name}</div>
+                          <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                           <div class="wine-list-meta">
                             ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                             ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19256,7 +19694,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                         : "#DAA520"}"
                               ></div>`}
                           <div class="wine-list-info">
-                            <div class="wine-list-name">${wine.name}</div>
+                            <div class="wine-list-name">${wine.name}</div>${renderPeak(wine, this._today)}
                             <div class="wine-list-meta">
                               ${wine.winery}${wine.vintage ? ` · ${wine.vintage}` : ""}
                               ${wine.rating ? ` · ★${wine.rating}` : ""}
@@ -19393,7 +19831,7 @@ let WineCellarCard = class WineCellarCard extends i {
         ` : A}
 
         <!-- Wine Detail Dialog -->
-        <wine-detail-dialog
+        <wine-detail-dialog .today=${this._today}
           .wine=${this._selectedWine}
           .hass=${this.hass}
           .cabinets=${this._cabinets}
@@ -19554,7 +19992,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                   ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -19673,7 +20111,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                         ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                       </div>
                                       <div class="depth-slot-info">
-                                        <div class="depth-slot-name">${wine.name}</div>
+                                        <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                         <div class="depth-slot-meta">
                                           ${wine.vintage || t("card.nv")}
                                           ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -19745,7 +20183,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                               ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                             </div>
                                             <div class="depth-slot-info">
-                                              <div class="depth-slot-name">${wine.name}</div>
+                                              <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                               <div class="depth-slot-meta">
                                                 ${wine.vintage || t("card.nv")}
                                                 ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -19838,7 +20276,7 @@ let WineCellarCard = class WineCellarCard extends i {
                                   ${dispClass ? b `<span class="depth-slot-disposition ${dispClass}">${disp}</span>` : A}
                                 </div>
                                 <div class="depth-slot-info">
-                                  <div class="depth-slot-name">${wine.name}</div>
+                                  <div class="depth-slot-name">${wine.name}</div>${renderPeak(wine, this._today)}
                                   <div class="depth-slot-meta">
                                     ${wine.vintage || t("card.nv")}
                                     ${wine.rating ? b ` · ★${wine.rating}` : A}
@@ -19999,6 +20437,43 @@ WineCellarCard.styles = [
         align-items: center;
         flex-wrap: wrap;
         justify-content: flex-end;
+      }
+
+      .drink-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 12px 8px;
+      }
+
+      .drink-filters [data-status="drink"] { --status-color: #2e7d32; }
+      .drink-filters [data-status="hold"] { --status-color: #1565c0; }
+      .drink-filters [data-status="overdue"] { --status-color: #c62828; }
+      .drink-filters [data-status]:not([data-status="current"], [data-status="peak"])::before {
+        content: "";
+        display: inline-block;
+        width: 0.7em;
+        height: 0.7em;
+        background: var(--status-color);
+        border-radius: 50%;
+        margin-inline-end: 5px;
+        box-shadow: 0 0 0 1px currentColor;
+      }
+
+      .rack-matches {
+        background: var(--wc-bg);
+        color: inherit;
+        border: none;
+        border-radius: 12px;
+        max-width: min(90vw, 400px);
+        box-sizing: border-box;
+      }
+      .rack-matches button {
+        display: block;
+        white-space: normal;
+        width: 100%;
+        margin-top: 8px;
+        min-height: 44px;
       }
 
       .cabinets-row {
@@ -20302,6 +20777,15 @@ __decorate([
 ], WineCellarCard.prototype, "_searchQuery", void 0);
 __decorate([
     r()
+], WineCellarCard.prototype, "_foodFilter", void 0);
+__decorate([
+    r()
+], WineCellarCard.prototype, "_drinkFilter", void 0);
+__decorate([
+    r()
+], WineCellarCard.prototype, "_matchIds", void 0);
+__decorate([
+    r()
 ], WineCellarCard.prototype, "_searchFilter", void 0);
 __decorate([
     r()
@@ -20495,6 +20979,9 @@ __decorate([
 __decorate([
     r()
 ], WineCellarCard.prototype, "_zoneSorting", void 0);
+__decorate([
+    r()
+], WineCellarCard.prototype, "_today", void 0);
 WineCellarCard = __decorate([
     t$1("wine-cellar-card")
 ], WineCellarCard);

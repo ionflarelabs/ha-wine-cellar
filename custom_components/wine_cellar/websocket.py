@@ -111,6 +111,14 @@ def _build_ai_updates(wine: dict[str, Any], result: dict[str, Any], currency: st
     if result.get("drink_window"):
         updates["drink_window"] = result["drink_window"]
 
+    for key in ("food_pairings", "suggested_dishes"):
+        if result.get(key) and not wine.get(key):
+            updates[key] = result[key]
+    if (result.get("optimal_from") and result.get("optimal_until")
+            and "optimal_from" not in wine and "optimal_until" not in wine):
+        updates["optimal_from"] = result["optimal_from"]
+        updates["optimal_until"] = result["optimal_until"]
+
     est_price = result.get("estimated_price")
     if est_price and isinstance(est_price, (int, float)) and est_price > 0:
         # A price already captured in a different currency is stale, not
@@ -476,7 +484,11 @@ async def ws_add_wine(
 ) -> None:
     """Add a new wine, then auto-enrich with Vivino data."""
     storage = hass.data[DOMAIN]["storage"]
-    wine = storage.add_wine(msg["wine"])
+    try:
+        wine = storage.add_wine(msg["wine"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
     # A photo arrives inline from the camera; it goes to disk immediately so it
     # never becomes part of what every later page load has to carry.
     await photos.store_wine_photos(hass, wine)
@@ -692,7 +704,11 @@ async def ws_update_wine(
     """Update a wine's details."""
     storage = hass.data[DOMAIN]["storage"]
     updates = msg["updates"]
-    wine = storage.update_wine(msg["wine_id"], updates)
+    try:
+        wine = storage.update_wine(msg["wine_id"], updates)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
     if wine:
         await photos.store_wine_photos(hass, wine)
         # Propagate user_rating/tasting_notes to duplicates (same name+winery+vintage)

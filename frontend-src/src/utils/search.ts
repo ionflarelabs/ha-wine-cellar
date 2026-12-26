@@ -1,4 +1,4 @@
-import { Wine, Cabinet } from "../models";
+import type { Wine, Cabinet } from "../models";
 
 // Shared search / filter / sort helpers.
 //
@@ -51,6 +51,7 @@ function buildHaystack(wine: Wine, extra: string): string {
     wine.notes,
     wine.description,
     wine.food_pairings,
+    Array.isArray(wine.suggested_dishes) ? wine.suggested_dishes.join(" ") : "",
     wine.alcohol,
     wine.barcode,
     wine.drink_by,
@@ -118,6 +119,108 @@ export function drinkByYear(wine: Wine): number | null {
     return parseInt(windowYears[windowYears.length - 1], 10);
   }
   return null;
+}
+
+// A slot badge summarizes visible bottles, independent of their physical order.
+export function rackDisposition(wines: Wine[]): string {
+  return ["P", "D", "H"].find((code) => wines.some((w) => w.disposition === code)) || "";
+}
+
+// Older imports can have categories in notes, followed by a separate dish list.
+// Match category tokens only, never arbitrary text in the tasting notes.
+export const quickFoods = ["meat", "fish", "cheese"] as const;
+
+const foodAliases = {
+  meat: ["meat", "fleisch", "viande", "vlees", "kød", "red meat", "rotes fleisch"],
+  fish: ["fish", "fisch", "poisson", "vis", "fisk", "fatty fish", "lean fish", "süsswasserfisch"],
+  cheese: ["cheese", "käse", "fromage", "kaas", "ost", "hartkäse", "frischkäse",
+    "ziegenkäse", "blauschimmelkäse", "hard cheese", "mature and hard cheese", "soft cheese"],
+  poultry: ["poultry", "geflügel", "volaille", "gevogelte", "fjerkræ", "chicken", "poulet"],
+  beef: ["beef", "rind", "rindfleisch", "boeuf", "bœuf", "rundvlees", "oksekød"],
+  pork: ["pork", "schwein", "porc", "varkensvlees", "svinekød"],
+  veal: ["veal", "kalb", "veau", "kalfsvlees", "kalvekød"],
+  lamb: ["lamb", "lamm", "agneau", "lam"],
+  game: ["game", "wild", "gibier", "vildt"],
+  vegetarian: ["vegetarian", "vegetarisch", "végétarien", "vegetarisk"],
+  seafood: ["seafood", "shellfish", "meeresfrüchte", "fruits de mer", "zeevruchten", "skaldyr"],
+  grill: ["grill", "bbq", "barbecue", "grillades"],
+  dessert: ["dessert", "desserts", "nagerecht"],
+  aperitif: ["apéro", "aperitif", "apéritif"],
+};
+
+const aliases = new Map(Object.entries(foodAliases).flatMap(([key, values]) =>
+  values.map((value) => [normalizeText(value), key] as const)));
+
+export function foodTags(wine: Wine): Map<string, string> {
+  const tags = new Map<string, string>();
+  const legacy = String(wine.notes || "").match(/(?:^|\n)Kategorien:\s*([^\n.]+)/i)?.[1];
+  const source = legacy || (typeof wine.food_pairings === "string" ? wine.food_pairings : "");
+  for (const part of source.split(/[,;()•/]/)) {
+    const label = part.trim();
+    if (!label) continue;
+    const token = normalizeText(label);
+    const key = aliases.get(token) || token;
+    tags.set(key, label);
+    if (["beef", "veal", "pork", "poultry", "lamb", "game"].includes(key)) {
+      tags.set("meat", "Meat");
+    }
+  }
+  return tags;
+}
+
+export function foodFacets(wines: Wine[]) {
+  const facets = new Map<string, { label: string; count: number }>();
+  for (const wine of wines) {
+    for (const [key, label] of foodTags(wine)) {
+      const previous = facets.get(key);
+      if (previous) previous.count++;
+      else facets.set(key, { label, count: 1 });
+    }
+  }
+  return facets;
+}
+
+// ISO calendar dates use the local day, including both boundaries. Parsing a
+// bare YYYY-MM-DD as an instant would shift it a day in some time zones.
+export function localDay(now = new Date()): string {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")].join("-");
+}
+
+export function untilTomorrow(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
+
+function validDay(value: unknown): value is string {
+  return typeof value === "string" && /^[12]\d{3}-\d{2}-\d{2}$/.test(value)
+    && localDay(new Date(value + "T12:00:00")) === value;
+}
+
+export function validPeak(wine: Partial<Wine>): boolean {
+  const { optimal_from: from, optimal_until: until } = wine;
+  return (!from && !until) || (validDay(from) && validDay(until) && from <= until);
+}
+
+export function peakPeriod(wine: Partial<Wine>, today: string) {
+  const { optimal_from: from, optimal_until: until } = wine;
+  if (wine.type === "spirit" || !from || !until || !validPeak(wine)) return null;
+  return { from, until, active: from <= today && today <= until };
+}
+
+export function groupRackWines(wines: Wine[], today: string) {
+  const year = Number(today.slice(0, 4));
+  const groups: Record<"drink" | "hold" | "overdue" | "current" | "peak", Wine[]> = {
+    drink: [], hold: [], overdue: [], current: [], peak: [],
+  };
+  for (const wine of wines) {
+    if (wine.disposition === "D") groups.drink.push(wine);
+    if (wine.disposition === "H") groups.hold.push(wine);
+    if (wine.disposition === "P") groups.overdue.push(wine);
+    if (peakPeriod(wine, today)?.active) groups.peak.push(wine);
+    if (drinkByYear(wine) === year) groups.current.push(wine);
+  }
+  return groups;
 }
 
 // Wines with no drink-by data sort to the bottom in *both* directions —
